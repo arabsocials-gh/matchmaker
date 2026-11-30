@@ -445,6 +445,71 @@ final class CancellationAndRejectionReasonTest extends TestCase
             $_REQUEST['level']
         );
     }
+
+    public function test_stale_one_on_one_meta_and_stale_cancellation_meta_do_not_block_base_cancel(): void
+    {
+        $sync = \Matchmaker\Core\PMProSync::instance();
+        $user_id = 918;
+        $GLOBALS['__mm_users'][$user_id] = new \WP_User((object) ['ID' => $user_id, 'display_name' => 'Member 918']);
+        $GLOBALS['__mm_current_user_id'] = $user_id;
+
+        // User only has Monthly base level (ID 3), NO active add-on service level in PMPro,
+        // but has stale mm_has_one_on_one = 1 and stale cancellation meta from an older level
+        $GLOBALS['__mm_user_pmpro_levels'][$user_id] = [
+            (object) ['id' => 3, 'ID' => 3, 'name' => 'Monthly Matchmaking', 'enddate' => null],
+        ];
+        update_user_meta($user_id, 'mm_has_one_on_one', 1);
+        update_user_meta($user_id, 'mm_subscription_cancelled_at', '2026-01-01 00:00:00');
+        update_user_meta($user_id, 'mm_cancelled_level_id', 99);
+        update_user_meta($user_id, 'mm_subscription_expires_at', '2026-02-01 00:00:00');
+
+        // 1. Even before sync, get_user_active_services must NOT fall back to stale mm_has_one_on_one
+        $this->assertFalse($sync->has_active_one_on_one_service($user_id));
+        $this->assertTrue($sync->block_base_membership_cancellation_with_active_services(true, 3, $user_id));
+
+        // 2. Running sync_single_user_plan_state clears stale mm_has_one_on_one AND stale cancellation meta
+        $state = $sync->sync_single_user_plan_state($user_id);
+        $this->assertFalse($state['has_one_on_one']);
+        $this->assertTrue($state['cancellation_cleared']);
+        $this->assertSame(0, (int) get_user_meta($user_id, 'mm_has_one_on_one', true));
+        $this->assertEmpty(get_user_meta($user_id, 'mm_subscription_cancelled_at', true));
+        $this->assertEmpty(get_user_meta($user_id, 'mm_cancelled_level_id', true));
+
+        // 3. Base cancellation is now permitted
+        $this->assertTrue($sync->filter_pmpro_can_cancel_membership_level(true, $user_id, 3));
+
+        unset($GLOBALS['__mm_current_user_id'], $GLOBALS['__mm_user_pmpro_levels'][$user_id]);
+    }
+
+    public function test_admin_sync_all_users_and_plans_post_action(): void
+    {
+        $admin_user = new \WP_User((object) ['ID' => 1, 'roles' => ['administrator']]);
+        $GLOBALS['__mm_users'][1] = $admin_user;
+        wp_set_current_user(1);
+
+        $GLOBALS['__mm_settings_errors'] = [];
+        $_GET  = ['page' => 'matchmaking-settings'];
+        $_POST = [
+            'mm_sync_all_users_and_plans' => '1',
+            '_wpnonce'                    => wp_create_nonce('mm_sync_all_users_and_plans_nonce'),
+        ];
+
+        \Matchmaker\Admin\AdminPortal::instance()->handle_admin_actions();
+
+        $errors = \get_settings_errors('mm_admin_notices');
+        $found  = false;
+        foreach ($errors as $err) {
+            if (($err['code'] ?? '') === 'users_plans_synced_success') {
+                $found = true;
+                $this->assertStringContainsString('Quotas Recalculated:', $err['message']);
+                $this->assertStringContainsString('Stale Cancellation Meta Cleared:', $err['message']);
+            }
+        }
+        $this->assertTrue($found, 'Expected users_plans_synced_success admin notice.');
+
+        $_GET  = [];
+        $_POST = [];
+    }
 }
 
 

@@ -430,7 +430,8 @@ final class SettingsAndPlanMappingTest extends TestCase
         $this->assertEquals('free', get_user_meta($u4, 'user_type', true));
 
         $this->assertEquals(1, get_user_meta($u3, 'mm_has_one_on_one', true));
-        $this->assertEquals(1, get_user_meta($u4, 'mm_has_one_on_one', true));
+        // User 804 has no active PMPro service level, so stale mm_has_one_on_one is cleared to 0
+        $this->assertEquals(0, get_user_meta($u4, 'mm_has_one_on_one', true));
 
         unset($GLOBALS['__mm_user_pmpro_levels'][$u1], $GLOBALS['__mm_user_pmpro_levels'][$u2], $GLOBALS['__mm_user_pmpro_levels'][$u3]);
     }

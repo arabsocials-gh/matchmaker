@@ -210,13 +210,13 @@ $badge_label = $repo->format_tier_label($user_type);
                                 <?php esc_html_e('Anonymous Display Title / Alias:', 'matchmaker'); ?>
                             </label>
                             <div class="mm-anon-input-group">
-                                <input type="text" id="mm-featured-display-name-input" value="<?php echo esc_attr($feat_anon_name); ?>" placeholder="<?php echo esc_attr(sprintf(__('e.g. Candidate #%d or custom alias', 'matchmaker'), $user_id)); ?>" maxlength="60">
+                                <input type="text" id="mm-featured-display-name-input" value="<?php echo esc_attr($feat_anon_name); ?>" placeholder="<?php esc_attr_e('e.g. Anonymous User or custom alias', 'matchmaker'); ?>" maxlength="60">
                                 <button type="button" id="mm-featured-save-name-btn" class="button">
                                     <?php esc_html_e('Save Title', 'matchmaker'); ?>
                                 </button>
                             </div>
                             <span class="mm-anon-input-hint">
-                                <?php esc_html_e('Leave blank to display as "Candidate #{id}".', 'matchmaker'); ?>
+                                <?php esc_html_e('Leave blank to display as "Anonymous User".', 'matchmaker'); ?>
                             </span>
                         </div>
                     </div>

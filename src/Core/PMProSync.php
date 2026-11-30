@@ -1957,8 +1957,8 @@ class PMProSync {
             }
         }
 
-        // Fallback for legacy usermeta or mock tests
-        if (empty($user_service_ids)) {
+        // Fallback for legacy usermeta only when PMPro membership lookup functions are unavailable
+        if (empty($user_service_ids) && !function_exists('pmpro_getMembershipLevelsForUser') && !function_exists('pmpro_getMembershipLevelForUser')) {
             $has_meta = (bool) get_user_meta($user_id, 'mm_has_one_on_one', true)
                 || (string) get_user_meta($user_id, 'user_type', true) === 'one_on_one';
             if ($has_meta) {
@@ -2140,6 +2140,125 @@ class PMProSync {
     }
 
     /**
+     * Removes stale cancellation metadata if the user no longer holds the cancelled level
+     * or has re-subscribed to an active recurring membership without a pending end date.
+     *
+     * @param int $user_id
+     * @return bool True if stale cancellation metadata was cleared.
+     */
+    public function cleanup_stale_cancellation_meta(int $user_id): bool
+    {
+        if ($user_id <= 0) {
+            return false;
+        }
+
+        $cancelled_at  = (string) get_user_meta($user_id, 'mm_subscription_cancelled_at', true);
+        $cancelled_lvl = (int) get_user_meta($user_id, 'mm_cancelled_level_id', true);
+        $expires_at    = (string) get_user_meta($user_id, 'mm_subscription_expires_at', true);
+
+        if ($cancelled_at === '' && $cancelled_lvl === 0 && $expires_at === '') {
+            return false;
+        }
+
+        $now = current_time('timestamp');
+        $has_pending_cancelled_level = false;
+
+        if (function_exists('pmpro_getMembershipLevelsForUser')) {
+            $levels = pmpro_getMembershipLevelsForUser($user_id);
+            if (is_array($levels)) {
+                foreach ($levels as $lvl) {
+                    $lid = is_object($lvl) ? (int) ($lvl->id ?? $lvl->ID ?? 0) : (int) $lvl;
+                    if ($lid <= 0) {
+                        continue;
+                    }
+                    $end_ts = 0;
+                    if (is_object($lvl) && !empty($lvl->enddate)) {
+                        $end_ts = is_numeric($lvl->enddate) ? (int) $lvl->enddate : (int) strtotime((string) $lvl->enddate);
+                    }
+                    // Still actively waiting on deferred cancellation for this exact level
+                    if ($end_ts > $now && ($cancelled_lvl === 0 || $cancelled_lvl === $lid)) {
+                        $has_pending_cancelled_level = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($has_pending_cancelled_level) {
+            return false;
+        }
+
+        delete_user_meta($user_id, 'mm_subscription_cancelled_at');
+        delete_user_meta($user_id, 'mm_cancelled_level_id');
+        delete_user_meta($user_id, 'mm_subscription_expires_at');
+        delete_user_meta($user_id, 'mm_cancellation_reason');
+        delete_user_meta($user_id, 'mm_cancellation_details');
+        delete_user_meta($user_id, 'mm_cancellation_date');
+
+        return true;
+    }
+
+    /**
+     * Synchronizes a single user's PMPro memberships to Matchmaker usermeta, pool columns,
+     * add-on flags, featured profile post state, and stale cancellation metadata.
+     *
+     * @param int $user_id
+     * @param int $changed_level_id Optional level ID just assigned via pmpro_after_change_membership_level.
+     * @return array{user_type: string, has_one_on_one: bool, has_featured: bool, cancellation_cleared: bool}
+     */
+    public function sync_single_user_plan_state(int $user_id, int $changed_level_id = 0): array
+    {
+        $resolved_user_type = $this->get_current_user_type($user_id);
+        $has_one_on_one     = $this->has_active_one_on_one_service($user_id);
+
+        if ($changed_level_id > 0) {
+            if ($this->is_service_level($changed_level_id)) {
+                $has_one_on_one = true;
+            } else {
+                $direct_tier = $this->get_user_type_by_level_id($changed_level_id);
+                if ($direct_tier === 'one_on_one') {
+                    $has_one_on_one = true;
+                } elseif (isset(self::BASE_TIER_PRIORITY[$direct_tier])) {
+                    $direct_rank   = self::BASE_TIER_PRIORITY[$direct_tier];
+                    $resolved_rank = self::BASE_TIER_PRIORITY[$resolved_user_type] ?? 1;
+                    if ($direct_rank > $resolved_rank) {
+                        $resolved_user_type = $direct_tier;
+                    }
+                }
+            }
+        }
+
+        if (in_array($resolved_user_type, ['monthly', 'event'], true)) {
+            $this->maybe_cancel_free_levels($user_id);
+        } elseif ($resolved_user_type === 'free') {
+            $this->maybe_assign_free_membership($user_id);
+        }
+
+        \Matchmaker\Repository\MatchRepository::instance()->save_meta($user_id, 'user_type', $resolved_user_type);
+        update_user_meta($user_id, 'mm_has_one_on_one', $has_one_on_one ? 1 : 0);
+
+        \Matchmaker\Repository\MatchRepository::instance()->update_pool_user_type($user_id, $resolved_user_type);
+        \Matchmaker\Repository\MatchRepository::instance()->update_pool_one_on_one($user_id, $has_one_on_one);
+
+        $has_featured = $this->has_active_featured_profile_service($user_id);
+        update_user_meta($user_id, 'mm_has_featured_profile', $has_featured ? 1 : 0);
+        if ($has_featured && class_exists(\Matchmaker\Frontend\FeaturedProfileController::class)) {
+            \Matchmaker\Frontend\FeaturedProfileController::instance()->sync_featured_post($user_id, true, 'anonymous');
+        } elseif (!$has_featured && class_exists(\Matchmaker\Frontend\FeaturedProfileController::class)) {
+            \Matchmaker\Frontend\FeaturedProfileController::instance()->handle_service_revoked($user_id);
+        }
+
+        $cancellation_cleared = $this->cleanup_stale_cancellation_meta($user_id);
+
+        return [
+            'user_type'            => $resolved_user_type,
+            'has_one_on_one'       => $has_one_on_one,
+            'has_featured'         => $has_featured,
+            'cancellation_cleared' => $cancellation_cleared,
+        ];
+    }
+
+    /**
      * Syncs PMPro level changes to our system.
      *
      * @param mixed $level_id
@@ -2162,45 +2281,12 @@ class PMProSync {
             }
         }
 
-        $resolved_user_type = $this->get_current_user_type($user_id);
-        $has_one_on_one     = $this->has_active_one_on_one_service($user_id);
+        $state = $this->sync_single_user_plan_state($user_id, $int_level_id);
 
-        // If a specific level > 0 was passed and PMPro internal cache hasn't flushed yet
-        if ($int_level_id > 0) {
-            if ($this->is_service_level($int_level_id)) {
-                $has_one_on_one = true;
-            } else {
-                $direct_tier = $this->get_user_type_by_level_id($int_level_id);
-                if ($direct_tier === 'one_on_one') {
-                    $has_one_on_one = true;
-                } elseif (isset(self::BASE_TIER_PRIORITY[$direct_tier])) {
-                    $direct_rank   = self::BASE_TIER_PRIORITY[$direct_tier];
-                    $resolved_rank = self::BASE_TIER_PRIORITY[$resolved_user_type] ?? 1;
-                    if ($direct_rank > $resolved_rank) {
-                        $resolved_user_type = $direct_tier;
-                    }
-                }
-            }
-        }
-
-        if (in_array($resolved_user_type, ['monthly', 'event'], true)) {
-            $this->maybe_cancel_free_levels($user_id);
-        } elseif ($resolved_user_type === 'free') {
-            $this->maybe_assign_free_membership($user_id);
-        }
-        
-        \Matchmaker\Repository\MatchRepository::instance()->save_meta($user_id, 'user_type', $resolved_user_type);
-        update_user_meta($user_id, 'mm_has_one_on_one', $has_one_on_one ? 1 : 0);
-
-        \Matchmaker\Repository\MatchRepository::instance()->update_pool_user_type($user_id, $resolved_user_type);
-        \Matchmaker\Repository\MatchRepository::instance()->update_pool_one_on_one($user_id, $has_one_on_one);
-
-        if ($resolved_user_type === 'monthly') {
+        if ($state['user_type'] === 'monthly') {
             $pool_user = \Matchmaker\Repository\MatchRepository::instance()->get_user_pool($user_id);
-            if (!empty($pool_user)) {
-                if (function_exists('mm_enqueue_user_matching_job')) {
-                    mm_enqueue_user_matching_job($user_id, 'tier_upgrade');
-                }
+            if (!empty($pool_user) && function_exists('mm_enqueue_user_matching_job')) {
+                mm_enqueue_user_matching_job($user_id, 'tier_upgrade');
             }
         }
     }
@@ -2232,38 +2318,15 @@ class PMProSync {
         $user_ids = array_unique(array_filter($user_ids, static fn($id) => (int) $id > 0));
 
         foreach ($user_ids as $user_id) {
-            $resolved_user_type = $this->get_current_user_type($user_id);
-            $has_one_on_one     = $this->has_active_one_on_one_service($user_id);
-
-            if (in_array($resolved_user_type, ['monthly', 'event'], true)) {
-                $this->maybe_cancel_free_levels($user_id);
-            } elseif ($resolved_user_type === 'free') {
-                $this->maybe_assign_free_membership($user_id);
-            }
-
-            \Matchmaker\Repository\MatchRepository::instance()->save_meta($user_id, 'user_type', $resolved_user_type);
+            $state = $this->sync_single_user_plan_state($user_id);
             if (class_exists(FileLoggerService::class)) {
-                FileLoggerService::info('User #' . $user_id . ' user_type synced to: ' . $resolved_user_type . '.', ['user_id' => $user_id, 'user_type' => $resolved_user_type], 'pmpro');
-            }
-            update_user_meta($user_id, 'mm_has_one_on_one', $has_one_on_one ? 1 : 0);
-
-            \Matchmaker\Repository\MatchRepository::instance()->update_pool_user_type($user_id, $resolved_user_type);
-            \Matchmaker\Repository\MatchRepository::instance()->update_pool_one_on_one($user_id, $has_one_on_one);
-
-            $has_featured = $this->has_active_featured_profile_service($user_id);
-            update_user_meta($user_id, 'mm_has_featured_profile', $has_featured ? 1 : 0);
-            if ($has_featured && class_exists(\Matchmaker\Frontend\FeaturedProfileController::class)) {
-                \Matchmaker\Frontend\FeaturedProfileController::instance()->sync_featured_post($user_id, true, 'anonymous');
-            } elseif (!$has_featured && class_exists(\Matchmaker\Frontend\FeaturedProfileController::class)) {
-                \Matchmaker\Frontend\FeaturedProfileController::instance()->handle_service_revoked($user_id);
+                FileLoggerService::info('User #' . $user_id . ' user_type synced to: ' . $state['user_type'] . '.', ['user_id' => $user_id, 'user_type' => $state['user_type']], 'pmpro');
             }
 
-            if ($resolved_user_type === 'monthly') {
+            if ($state['user_type'] === 'monthly') {
                 $pool_user = \Matchmaker\Repository\MatchRepository::instance()->get_user_pool($user_id);
-                if (!empty($pool_user)) {
-                    if (function_exists('mm_enqueue_user_matching_job')) {
-                        mm_enqueue_user_matching_job($user_id, 'tier_upgrade');
-                    }
+                if (!empty($pool_user) && function_exists('mm_enqueue_user_matching_job')) {
+                    mm_enqueue_user_matching_job($user_id, 'tier_upgrade');
                 }
             }
         }
@@ -2734,7 +2797,11 @@ class PMProSync {
             'free_users'                 => 0,
             'service_only_assigned_free' => 0,
             'has_active_services'        => 0,
+            'quotas_recalculated'        => 0,
+            'cancellation_meta_cleared'  => 0,
         ];
+
+        $repo = \Matchmaker\Repository\MatchRepository::instance();
 
         foreach ($user_ids as $uid) {
             $user_id = (int) $uid;
@@ -2745,36 +2812,35 @@ class PMProSync {
             $has_base    = $this->has_active_base_membership($user_id);
             $has_service = $this->has_active_one_on_one_service($user_id);
 
-            if ($has_service) {
+            if (!$has_base && $has_service) {
+                $stats['service_only_assigned_free']++;
+            }
+
+            $state = $this->sync_single_user_plan_state($user_id);
+            $resolved_user_type = $state['user_type'];
+
+            if ($state['has_one_on_one']) {
                 $stats['has_active_services']++;
             }
-
-            if (!$has_base && $has_service) {
-                $resolved_user_type = 'free';
-                $this->maybe_assign_free_membership($user_id);
-                $stats['service_only_assigned_free']++;
-                $stats['free_users']++;
-            } else {
-                $resolved_user_type = $this->get_current_user_type($user_id);
-                if (!in_array($resolved_user_type, ['free', 'monthly', 'event'], true)) {
-                    $resolved_user_type = 'free';
-                }
-
-                if ($resolved_user_type === 'free') {
-                    $this->maybe_assign_free_membership($user_id);
-                    $stats['free_users']++;
-                } elseif ($resolved_user_type === 'monthly') {
-                    $stats['monthly_users']++;
-                } elseif ($resolved_user_type === 'event') {
-                    $stats['event_users']++;
-                }
+            if ($state['cancellation_cleared']) {
+                $stats['cancellation_meta_cleared']++;
             }
 
-            \Matchmaker\Repository\MatchRepository::instance()->save_meta($user_id, 'user_type', $resolved_user_type);
-            update_user_meta($user_id, 'mm_has_one_on_one', $has_service ? 1 : 0);
-
-            \Matchmaker\Repository\MatchRepository::instance()->update_pool_user_type($user_id, $resolved_user_type);
-            \Matchmaker\Repository\MatchRepository::instance()->update_pool_one_on_one($user_id, $has_service);
+            if ($resolved_user_type === 'monthly') {
+                $stats['monthly_users']++;
+                $repo->recalculate_user_quota($user_id);
+                $stats['quotas_recalculated']++;
+            } elseif ($resolved_user_type === 'event') {
+                $stats['event_users']++;
+                if ((int) get_user_meta($user_id, 'cycle_matches_count', true) !== 0) {
+                    $repo->save_meta($user_id, 'cycle_matches_count', 0);
+                }
+            } else {
+                $stats['free_users']++;
+                if ((int) get_user_meta($user_id, 'cycle_matches_count', true) !== 0) {
+                    $repo->save_meta($user_id, 'cycle_matches_count', 0);
+                }
+            }
 
             $stats['synced_users']++;
         }

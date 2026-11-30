@@ -432,9 +432,12 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                 <div style="margin:12px 0 16px; padding:12px 16px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:13px; color:#0369a1; line-height:1.5;">
                     ℹ️ <strong><?php esc_html_e('How Quota is Counted:', 'matchmaker'); ?></strong> <?php esc_html_e('Quota is incremented whenever an admin approves a match for a monthly user. When members accept and transition to a mutual match, the quota remains counted for that monthly cycle. Running this tool heals and recalculates counters from historical match records.', 'matchmaker'); ?>
                 </div>
-                <div>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+                    <button type="button" class="button button-primary" onclick="if(confirm('<?php echo esc_js(__('Are you sure you want to synchronize all users\' PMPro plans, add-on flags, stale cancellation meta, and monthly match quotas?', 'matchmaker')); ?>')) { document.getElementById('mm_sync_all_users_and_plans_form').submit(); }" style="font-weight:600; padding:4px 16px; height:auto; line-height:28px;">
+                        🔄 <?php esc_html_e('Sync All Users, Plans & Quotas', 'matchmaker'); ?>
+                    </button>
                     <button type="button" class="button button-secondary" onclick="if(confirm('<?php echo esc_js(__('Are you sure you want to recalculate quota counters for all monthly members from active match records?', 'matchmaker')); ?>')) { document.getElementById('mm_recalculate_quotas_form').submit(); }" style="font-weight:600; padding:4px 16px; height:auto; line-height:28px;">
-                        🔄 <?php esc_html_e('Recalculate & Sync All Member Quotas', 'matchmaker'); ?>
+                        📊 <?php esc_html_e('Recalculate Monthly Quotas Only', 'matchmaker'); ?>
                     </button>
                 </div>
             </div>
@@ -1266,6 +1269,11 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
     <form method="post" action="" id="mm_recalculate_quotas_form" style="display:none;">
         <?php wp_nonce_field('mm_recalculate_quotas_nonce'); ?>
         <input type="hidden" name="mm_recalculate_quotas" value="1">
+    </form>
+
+    <form method="post" action="" id="mm_sync_all_users_and_plans_form" style="display:none;">
+        <?php wp_nonce_field('mm_sync_all_users_and_plans_nonce'); ?>
+        <input type="hidden" name="mm_sync_all_users_and_plans" value="1">
     </form>
 </div>
 

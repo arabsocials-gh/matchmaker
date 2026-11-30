@@ -880,6 +880,11 @@ function wp_verify_nonce($nonce, $action = -1) {
     return !empty($nonce);
 }
 
+function check_admin_referer($action = -1, $query_arg = '_wpnonce') {
+    $nonce = $_REQUEST[$query_arg] ?? $_POST[$query_arg] ?? $_GET[$query_arg] ?? '';
+    return wp_verify_nonce($nonce, $action);
+}
+
 function check_ajax_referer($action = -1, $query_arg = false, $die = true) {
     $nonce = '';
     if ($query_arg && isset($_REQUEST[$query_arg])) {

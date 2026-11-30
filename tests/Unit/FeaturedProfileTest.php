@@ -88,7 +88,7 @@ final class FeaturedProfileTest extends TestCase
         $this->assertNotNull($post);
         $this->assertSame('publish', $post->post_status);
         $this->assertSame('featured-profile', $post->post_type);
-        $this->assertStringContainsString('Candidate #450', $post->post_title);
+        $this->assertSame('Anonymous User', $post->post_title);
 
         // Check meta & ACF defaults
         $this->assertSame($user_id, (int) get_post_meta($post_id, 'connected-member', true));
@@ -182,7 +182,7 @@ final class FeaturedProfileTest extends TestCase
 
         $html = $this->controller->render_featured_profile_details(['post_id' => $post_id]);
 
-        $this->assertStringContainsString('Candidate #452', $html);
+        $this->assertStringContainsString('Anonymous User', $html);
         $this->assertStringNotContainsString('Secret Real Name', $html);
         $this->assertStringNotContainsString('https://example.com/real_photo.jpg', $html);
         $this->assertStringContainsString('mm-anonymous-avatar', $html);
@@ -281,7 +281,7 @@ final class FeaturedProfileTest extends TestCase
 
         $post_id = $this->controller->sync_featured_post($user_id, true, 'anonymous');
 
-        $this->assertSame('Candidate #454', $this->controller->render_featured_profile_field(['key' => 'name', 'post_id' => $post_id]));
+        $this->assertSame('Anonymous User', $this->controller->render_featured_profile_field(['key' => 'name', 'post_id' => $post_id]));
         $this->assertSame('Data Scientist', $this->controller->render_featured_profile_field(['key' => 'job', 'post_id' => $post_id]));
         $this->assertSame('United States', $this->controller->render_featured_profile_field(['key' => 'country', 'post_id' => $post_id]));
     }
@@ -427,8 +427,8 @@ final class FeaturedProfileTest extends TestCase
         $user_id = 512;
 
         // Default when no custom alias set
-        $this->assertSame('Candidate #512', $this->controller->get_anonymous_title($user_id));
-        $this->assertSame('Candidate #512 (Featured Profile)', $this->controller->get_anonymous_title($user_id, true));
+        $this->assertSame('Anonymous User', $this->controller->get_anonymous_title($user_id));
+        $this->assertSame('Anonymous User (Featured Profile)', $this->controller->get_anonymous_title($user_id, true));
 
         // When member sets custom alias on their featured profile card
         update_user_meta($user_id, 'mm_featured_anonymous_name', 'Doctor in Manchester');
@@ -1054,6 +1054,44 @@ final class FeaturedProfileTest extends TestCase
 
         // Clear GET
         $_GET = [];
+    }
+
+    public function test_admin_post_title_edit_and_member_alias_sync(): void
+    {
+        $user_id = 570;
+        $GLOBALS['__mm_users'][$user_id] = new \WP_User((object) ['ID' => $user_id, 'display_name' => 'Real Member 570']);
+
+        $post_id = $this->controller->sync_featured_post($user_id, true, 'anonymous');
+        $this->assertSame('Anonymous User', $GLOBALS['__mm_posts'][$post_id]->post_title);
+        $this->assertSame('Anonymous User', $this->controller->get_anonymous_title($user_id));
+
+        // Admin edits the post title in WP Admin
+        $GLOBALS['__mm_posts'][$post_id]->post_title = 'Engineer in Toronto';
+        $this->controller->sync_post_title_to_anonymous_name($post_id, $GLOBALS['__mm_posts'][$post_id], true);
+
+        $this->assertSame('Engineer in Toronto', $this->controller->get_anonymous_title($user_id));
+        $this->assertSame('Engineer in Toronto', get_user_meta($user_id, 'mm_featured_anonymous_name', true));
+        $this->assertSame('Engineer in Toronto', $this->controller->render_featured_profile_field(['key' => 'name', 'post_id' => $post_id]));
+
+        // Member updates custom alias via AJAX -> overwrites post title
+        wp_set_current_user($user_id);
+        update_user_meta($user_id, 'mm_has_featured_profile', 1);
+        $_POST = [
+            'nonce'           => wp_create_nonce('mm_featured_toggle_nonce'),
+            'visibility_mode' => 'anonymous',
+            'display_name'    => 'Architect in Dubai',
+        ];
+        ob_start();
+        try {
+            $this->controller->handle_toggle_featured_profile();
+        } catch (\RuntimeException $e) {
+        }
+        ob_end_clean();
+
+        $this->assertSame('Architect in Dubai', $GLOBALS['__mm_posts'][$post_id]->post_title);
+        $this->assertSame('Architect in Dubai', $this->controller->get_anonymous_title($user_id));
+
+        $_POST = [];
     }
 }
 

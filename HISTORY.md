@@ -3739,3 +3739,29 @@ This document maintains a chronological, step-by-step history of all features, a
     - Added unit test `test_admin_action_revoke_featured_profile_redirects_and_renders_notice()`.
 - **Verification**:
   - Executed automated test runner (`tests/run_tests.php`) — **all 287 unit and integration tests passed with 100% success rate (0 failures, 0 errors)**.
+
+---
+
+## 2026-11-30 — Task 170: Featured Profile "Anonymous User" Post Title Sync, PMPro Cancellation Blockade Fix & Full User Plan Sync
+
+- **Objective**:
+  1. Change Featured Profile default anonymous title/name from `"Candidate #{id}"` / `"Candidate #{id} (Featured Profile)"` to `"Anonymous User"`, read frontend anonymous names directly from `post_title`, and synchronize member custom aliases and admin WP Admin title edits bidirectionally.
+  2. Fix the base membership cancellation blockade where users without active PMPro add-on services were still blocked due to a circular `mm_has_one_on_one` fallback in `get_user_active_services()` and stale cancellation usermeta (`mm_subscription_cancelled_at`, `mm_cancelled_level_id`, `mm_subscription_expires_at`).
+  3. Unify plan-specific usermeta synchronization across PMPro add/remove hooks and expose a one-click **"Sync All Users, Plans & Quotas"** button in Admin Settings.
+- **Implemented**:
+  - `src/Frontend/FeaturedProfileController.php`:
+    - Added `save_post_featured-profile` hook (`sync_post_title_to_anonymous_name`) to sync WP Admin post title edits back to `mm_featured_anonymous_name` and `_mm_anonymous_name`.
+    - Updated `get_anonymous_title()` to read `post_title` first (when non-empty and not equal to real `display_name`), then custom alias meta, falling back to `"Anonymous User"`.
+    - Updated `sync_featured_post()` and `handle_toggle_featured_profile()` to use `"Anonymous User"` by default without the `" (Featured Profile)"` suffix and keep `post_title` synced.
+  - `src/View/frontend/portal/tab-profile.php`:
+    - Updated anonymous title placeholder and hint text to `"Anonymous User"`.
+  - `src/Core/PMProSync.php`:
+    - Restricted `get_user_active_services()` usermeta fallback to environments without PMPro lookup functions, eliminating the circular `mm_has_one_on_one` lock.
+    - Added `cleanup_stale_cancellation_meta()` and unified `sync_single_user_plan_state()` across `sync_pmpro_level_to_user_type()`, `sync_all_membership_levels()`, and `sync_all_users_user_types()`.
+    - Upgraded `sync_all_users_user_types()` to sync `user_type`, `mm_has_one_on_one`, `mm_has_featured_profile`, stale cancellation metadata cleanup, and `cycle_matches_count` quotas.
+  - `src/View/admin/settings/settings.php` & `src/Admin/AdminPortal.php`:
+    - Added **"Sync All Users, Plans & Quotas"** button and `mm_sync_all_users_and_plans` POST handler with detailed summary notice.
+  - `tests/bootstrap.php`, `tests/Unit/FeaturedProfileTest.php`, `tests/Unit/SettingsAndPlanMappingTest.php`, `tests/Unit/CancellationAndRejectionReasonTest.php`:
+    - Added `check_admin_referer()` mock, updated `"Candidate #{id}"` and legacy `mm_has_one_on_one` expectations, and added 3 new unit tests covering post-title sync, stale meta cleanup / unblocked cancellation, and the Admin Settings full sync action.
+- **Verification**:
+  - Executed automated test runner (`tests/run_tests.php`) — **all 290 unit and integration tests passed with 100% success rate (0 failures, 0 errors)**.

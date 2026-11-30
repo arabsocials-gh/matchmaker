@@ -24,6 +24,7 @@ use Matchmaker\Service\ProfileService;
 final class FeaturedProfileController
 {
     private static ?self $instance = null;
+    private bool $is_syncing_post = false;
 
     public static function instance(): self
     {
@@ -38,6 +39,9 @@ final class FeaturedProfileController
         // Elementor Loop Grid custom query filter
         add_action('elementor/query/mm_featured_profiles', [$this, 'filter_elementor_featured_profiles']);
         add_action('elementor/query/featured_profiles',    [$this, 'filter_elementor_featured_profiles']);
+
+        // Sync admin post title edits back to anonymous alias
+        add_action('save_post_featured-profile', [$this, 'sync_post_title_to_anonymous_name'], 20, 3);
 
         // Public & Member Shortcodes
         add_shortcode('featured_profile_details', [$this, 'render_featured_profile_details']);
@@ -306,25 +310,30 @@ final class FeaturedProfileController
             update_user_meta($user_id, 'mm_featured_anonymous_name', $display_name);
         }
 
-        // Title format
+        // Title format: default anonymous title is "Anonymous User" (or custom alias)
         if ($visibility_mode === 'public') {
-            $post_title = $user->display_name . ' (' . __('Featured Profile', 'matchmaker') . ')';
+            $post_title = $user->display_name;
         } else {
-            $post_title = $this->get_anonymous_title($user_id, true);
+            $post_title = ($display_name !== '') ? $display_name : $this->get_anonymous_title($user_id, false);
         }
 
-        if ($post_id > 0) {
-            wp_update_post([
-                'ID'          => $post_id,
-                'post_title'  => $post_title,
-                'post_status' => $post_status,
-            ]);
-        } else {
-            $post_id = wp_insert_post([
-                'post_title'  => $post_title,
-                'post_type'   => 'featured-profile',
-                'post_status' => $post_status,
-            ]);
+        $this->is_syncing_post = true;
+        try {
+            if ($post_id > 0) {
+                wp_update_post([
+                    'ID'          => $post_id,
+                    'post_title'  => $post_title,
+                    'post_status' => $post_status,
+                ]);
+            } else {
+                $post_id = wp_insert_post([
+                    'post_title'  => $post_title,
+                    'post_type'   => 'featured-profile',
+                    'post_status' => $post_status,
+                ]);
+            }
+        } finally {
+            $this->is_syncing_post = false;
         }
 
         if (!$post_id || is_wp_error($post_id)) {
@@ -535,8 +544,63 @@ final class FeaturedProfileController
     }
 
     /**
+     * Syncs admin post title edits in WP Admin back to anonymous alias meta when in anonymous mode.
+     *
+     * @param int   $post_id
+     * @param mixed $post
+     * @param bool  $update
+     * @return void
+     */
+    public function sync_post_title_to_anonymous_name(int $post_id, mixed $post = null, bool $update = false): void
+    {
+        if ($this->is_syncing_post || $post_id <= 0) {
+            return;
+        }
+
+        if ((function_exists('wp_is_post_autosave') && wp_is_post_autosave($post_id))
+            || (function_exists('wp_is_post_revision') && wp_is_post_revision($post_id))) {
+            return;
+        }
+
+        if (!is_object($post)) {
+            $post = get_post($post_id);
+        }
+        if (!$post || ($post->post_type ?? '') !== 'featured-profile') {
+            return;
+        }
+        if (in_array($post->post_status ?? '', ['auto-draft', 'trash'], true)) {
+            return;
+        }
+
+        $user_id = $this->get_connected_user_id($post_id);
+        if ($user_id <= 0) {
+            return;
+        }
+
+        if ($this->get_profile_mode($post_id, $user_id) !== 'anonymous') {
+            return;
+        }
+
+        $title = trim((string) ($post->post_title ?? ''));
+        if ($title === '' || $title === 'Auto Draft') {
+            return;
+        }
+
+        $default_title = __('Anonymous User', 'matchmaker');
+        if ($title === $default_title || strcasecmp($title, 'Anonymous User') === 0) {
+            delete_user_meta($user_id, 'mm_featured_anonymous_name');
+            delete_post_meta($post_id, '_mm_anonymous_name');
+            return;
+        }
+
+        update_user_meta($user_id, 'mm_featured_anonymous_name', $title);
+        update_post_meta($post_id, '_mm_anonymous_name', $title);
+    }
+
+    /**
      * Resolves display title for anonymous featured profile.
-     * Uses member's custom alias if set; otherwise falls back to Candidate #{id}.
+     * Reads from the featured-profile post title first (when in anonymous/custom title state),
+     * then member's custom alias meta; otherwise falls back to "Anonymous User".
      *
      * @param int $user_id
      * @param bool $with_suffix
@@ -544,17 +608,31 @@ final class FeaturedProfileController
      */
     public function get_anonymous_title(int $user_id, bool $with_suffix = false): string
     {
-        $custom_name = trim((string) get_user_meta($user_id, 'mm_featured_anonymous_name', true));
-        if ($custom_name === '') {
-            $post_id = $this->get_user_featured_post_id($user_id);
-            if ($post_id > 0) {
-                $custom_name = trim((string) get_post_meta($post_id, '_mm_anonymous_name', true));
+        $post_id = $this->get_user_featured_post_id($user_id);
+        $title   = '';
+
+        if ($post_id > 0) {
+            $post       = get_post($post_id);
+            $post_title = $post ? trim((string) ($post->post_title ?? '')) : '';
+            if ($post_title !== '' && $post_title !== 'Auto Draft') {
+                $user      = get_userdata($user_id);
+                $real_name = $user ? trim((string) $user->display_name) : '';
+                $is_real   = ($real_name !== '' && (strcasecmp($post_title, $real_name) === 0 || str_starts_with($post_title, $real_name . ' (')));
+                if (!$is_real) {
+                    $title = $post_title;
+                }
             }
         }
 
-        $title = ($custom_name !== '')
-            ? $custom_name
-            : sprintf(__('Candidate #%d', 'matchmaker'), $user_id);
+        if ($title === '') {
+            $title = trim((string) get_user_meta($user_id, 'mm_featured_anonymous_name', true));
+        }
+        if ($title === '' && $post_id > 0) {
+            $title = trim((string) get_post_meta($post_id, '_mm_anonymous_name', true));
+        }
+        if ($title === '') {
+            $title = __('Anonymous User', 'matchmaker');
+        }
 
         if ($with_suffix) {
             $title .= ' (' . __('Featured Profile', 'matchmaker') . ')';
@@ -1313,17 +1391,28 @@ final class FeaturedProfileController
 
             if ($display_name !== '') {
                 update_post_meta($post_id, '_mm_anonymous_name', $display_name);
+            } elseif (isset($_POST['display_name'])) {
+                delete_post_meta($post_id, '_mm_anonymous_name');
             }
 
             $user_obj = get_userdata($user_id);
-            $post_title = ($visibility_mode === 'anonymous')
-                ? $this->get_anonymous_title($user_id, true)
-                : ($user_obj ? $user_obj->display_name : 'Member #' . $user_id);
+            if ($visibility_mode === 'anonymous') {
+                $post_title = ($display_name !== '')
+                    ? $display_name
+                    : (!isset($_POST['display_name']) ? $this->get_anonymous_title($user_id, false) : __('Anonymous User', 'matchmaker'));
+            } else {
+                $post_title = $user_obj ? $user_obj->display_name : 'Member #' . $user_id;
+            }
 
-            wp_update_post([
-                'ID'         => $post_id,
-                'post_title' => $post_title,
-            ]);
+            $this->is_syncing_post = true;
+            try {
+                wp_update_post([
+                    'ID'         => $post_id,
+                    'post_title' => $post_title,
+                ]);
+            } finally {
+                $this->is_syncing_post = false;
+            }
         }
 
         if (!$post_id) {

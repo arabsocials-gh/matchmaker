@@ -844,6 +844,29 @@ class AdminPortal
             return;
         }
 
+        // 1c. Sync All Users, Plans & Quotas POST action
+        if (isset($_POST['mm_sync_all_users_and_plans'])) {
+            check_admin_referer('mm_sync_all_users_and_plans_nonce');
+            $stats = \Matchmaker\Core\PMProSync::instance()->sync_all_users_user_types(true);
+            \Matchmaker\Service\FileLoggerService::info(
+                'Admin #' . get_current_user_id() . ' ran full user & plan sync.',
+                array_merge(['admin_id' => get_current_user_id()], is_array($stats) ? $stats : []),
+                'admin'
+            );
+            $msg = sprintf(
+                __('Synced %d users (Monthly: %d, Event: %d, Free: %d, Active Add-ons: %d, Quotas Recalculated: %d, Stale Cancellation Meta Cleared: %d).', 'matchmaker'),
+                (int) ($stats['synced_users'] ?? 0),
+                (int) ($stats['monthly_users'] ?? 0),
+                (int) ($stats['event_users'] ?? 0),
+                (int) ($stats['free_users'] ?? 0),
+                (int) ($stats['has_active_services'] ?? 0),
+                (int) ($stats['quotas_recalculated'] ?? 0),
+                (int) ($stats['cancellation_meta_cleared'] ?? 0)
+            );
+            add_settings_error('mm_admin_notices', 'users_plans_synced_success', $msg, 'updated');
+            return;
+        }
+
         // 2. Save settings POST action
         if (isset($_POST['mm_save_settings'])) {
             check_admin_referer('mm_save_settings_nonce');
