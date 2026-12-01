@@ -221,12 +221,65 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                         </td>
                     </tr>
                     <tr>
+                        <th scope="row"><label for="mm_page_waiting_list_id"><?php esc_html_e('Waiting List Page', 'matchmaker'); ?></label></th>
+                        <td>
+                            <?php 
+                            wp_dropdown_pages([
+                                'name'              => 'mm_page_waiting_list_id',
+                                'id'                => 'mm_page_waiting_list_id',
+                                'selected'          => $page_waiting_list ?? 0,
+                                'show_option_none'  => __('— Default (/waiting-list/) —', 'matchmaker'),
+                                'option_none_value' => '0',
+                            ]); 
+                            ?>
+                            <p class="description"><?php esc_html_e('Page containing [matchmaker_waiting_list_form] shortcode.', 'matchmaker'); ?></p>
+                        </td>
+                    </tr>
+                    <tr>
                         <th scope="row"><label for="mm_free_reg_form_id"><?php esc_html_e('Elementor Free Reg Form ID(s)', 'matchmaker'); ?></label></th>
                         <td>
                             <input type="text" name="mm_free_reg_form_id" id="mm_free_reg_form_id" value="<?php echo esc_attr($free_form_id); ?>" class="regular-text">
                             <p class="description"><?php esc_html_e('Elementor Pro Form Widget ID(s) used for decoupled free registration (e.g. 2784843). Multiple IDs can be comma-separated.', 'matchmaker'); ?></p>
                         </td>
                     </tr>
+                </table>
+            </div>
+
+            <!-- Waiting List Mode Card -->
+            <div class="mm-card" style="margin-bottom:24px; padding:20px; background:#fff; border:1px solid #ccd0d4; border-radius:6px;">
+                <h2 style="margin-top:0; border-bottom:1px solid #eee; padding-bottom:10px;">
+                    ⏳ <?php esc_html_e('Waiting List Mode', 'matchmaker'); ?>
+                </h2>
+                <p class="description">
+                    <?php esc_html_e('When enabled, visitors and members attempting to open PMPro checkout pages are redirected to the Waiting List page above. Existing members retain full access to their dashboard and portal.', 'matchmaker'); ?>
+                </p>
+                <table class="form-table">
+                    <tr>
+                        <th scope="row"><?php esc_html_e('Enable Waiting List Redirect', 'matchmaker'); ?></th>
+                        <td>
+                            <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;">
+                                <input type="checkbox" name="mm_waiting_list_enabled" value="1" <?php checked(!empty($waiting_list_enabled), true); ?>>
+                                <?php esc_html_e('Redirect PMPro checkout traffic to the Waiting List page (Administrators bypass)', 'matchmaker'); ?>
+                            </label>
+                        </td>
+                    </tr>
+                    <?php if (!empty($pmpro_levels)) : ?>
+                    <tr>
+                        <th scope="row"><?php esc_html_e('Exclude Specific Levels (Optional)', 'matchmaker'); ?></th>
+                        <td>
+                            <div style="display:flex;flex-wrap:wrap;gap:12px;">
+                                <?php foreach ($pmpro_levels as $lvl) : ?>
+                                    <label style="display:inline-flex;align-items:center;gap:6px;">
+                                        <input type="checkbox" name="mm_waiting_list_excluded_levels[]" value="<?php echo esc_attr((string) $lvl->id); ?>"
+                                               <?php checked(in_array((int) $lvl->id, $waiting_list_excluded ?? [], true), true); ?>>
+                                        <?php echo esc_html((string) $lvl->name); ?> (#<?php echo (int) $lvl->id; ?>)
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                            <p class="description"><?php esc_html_e('Leave all unchecked to redirect every PMPro checkout page. Checked levels remain directly accessible even when Waiting List mode is ON.', 'matchmaker'); ?></p>
+                        </td>
+                    </tr>
+                    <?php endif; ?>
                 </table>
             </div>
         </div>
@@ -1166,7 +1219,7 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                                 <th rowspan="2" style="vertical-align: middle; width: 180px; font-weight: 700; border-right: 2px solid #e2e8f0; font-size: 13px;">
                                     <?php esc_html_e('User Role', 'matchmaker'); ?>
                                 </th>
-                                <th colspan="5" style="text-align: center; background: #fff7ed; color: #9a3412; font-weight: 700; border-right: 2px solid #e2e8f0; border-bottom: 1px solid #fed7aa;">
+                                <th colspan="6" style="text-align: center; background: #fff7ed; color: #9a3412; font-weight: 700; border-right: 2px solid #e2e8f0; border-bottom: 1px solid #fed7aa;">
                                     ❤️ <?php esc_html_e('Matchmaker Sections', 'matchmaker'); ?>
                                 </th>
                                 <th colspan="2" style="text-align: center; background: #eff6ff; color: #1e40af; font-weight: 700; border-right: 2px solid #e2e8f0; border-bottom: 1px solid #bfdbfe;">
@@ -1180,6 +1233,7 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                                 <!-- Matchmaker -->
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Pool', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Matches', 'matchmaker'); ?></th>
+                                <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Waiting List', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Settings', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Logs', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600; border-right: 2px solid #e2e8f0;"><?php esc_html_e('Analytics', 'matchmaker'); ?></th>
@@ -1210,6 +1264,9 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                                     </td>
                                     <td style="text-align: center; vertical-align: middle;">
                                         <input type="checkbox" name="mm_role_access[<?php echo esc_attr($role_key); ?>][matches]" value="1" <?php checked(!empty($r_perms['matches']), true); ?>>
+                                    </td>
+                                    <td style="text-align: center; vertical-align: middle;">
+                                        <input type="checkbox" name="mm_role_access[<?php echo esc_attr($role_key); ?>][waiting_list]" value="1" <?php checked(!empty($r_perms['waiting_list']), true); ?>>
                                     </td>
                                     <td style="text-align: center; vertical-align: middle;">
                                         <input type="checkbox" name="mm_role_access[<?php echo esc_attr($role_key); ?>][settings]" value="1" <?php checked(!empty($r_perms['settings']), true); ?>>

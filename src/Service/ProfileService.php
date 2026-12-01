@@ -228,4 +228,20 @@ class ProfileService {
         }
         return home_url('/membership-levels/');
     }
+
+    /**
+     * Get waiting list page URL.
+     *
+     * @return string
+     */
+    public function get_waiting_list_url(): string {
+        $page_id = (int) get_option('mm_page_waiting_list_id', 0);
+        if ($page_id > 0) {
+            $link = get_permalink($page_id);
+            if (!empty($link)) {
+                return $link;
+            }
+        }
+        return home_url('/waiting-list/');
+    }
 }

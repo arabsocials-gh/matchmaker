@@ -71,6 +71,9 @@ class AdminPortal
         add_action('wp_ajax_mm_admin_search_candidates',       [$this, 'ajax_search_candidates']);
         add_action('wp_ajax_mm_admin_get_candidate_breakdown', [$this, 'ajax_get_candidate_breakdown']);
         add_action('wp_ajax_mm_admin_create_direct_match',     [$this, 'ajax_create_direct_match']);
+        add_action('wp_ajax_mm_send_waiting_list_bulk_email',  [$this, 'ajax_send_waiting_list_bulk_email']);
+        add_action('wp_ajax_mm_save_waiting_list_email_default', [$this, 'ajax_save_waiting_list_email_default']);
+        add_action('wp_ajax_mm_delete_waiting_list_entry',     [$this, 'ajax_delete_waiting_list_entry']);
 
         // Admin bar restrictions for restricted roles
         add_action('admin_bar_menu',                      [$this, 'restrict_admin_bar_for_restricted_roles'], 999);
@@ -185,6 +188,7 @@ class AdminPortal
             'matchmaker_admin' => [
                 'pool'         => 1,
                 'matches'      => 1,
+                'waiting_list' => 1,
                 'settings'     => 1,
                 'logs'         => 1,
                 'event_clicks' => 1,
@@ -243,7 +247,7 @@ class AdminPortal
             } else {
                 // Fallbacks if role is not configured in matrix
                 if ($role === 'matchmaker_admin' || user_can($user, 'manage_matchmaker')) {
-                    if (in_array($item, ['pool', 'matches', 'settings', 'logs', 'event_clicks'], true)) {
+                    if (in_array($item, ['pool', 'matches', 'waiting_list', 'settings', 'logs', 'event_clicks'], true)) {
                         return true;
                     }
                 }
@@ -299,6 +303,7 @@ class AdminPortal
 
         $can_pool         = $this->is_item_allowed_for_user('pool', $user);
         $can_matches      = $this->is_item_allowed_for_user('matches', $user);
+        $can_waiting_list = $this->is_item_allowed_for_user('waiting_list', $user);
         $can_settings     = $this->is_item_allowed_for_user('settings', $user);
         $can_logs         = $this->is_item_allowed_for_user('logs', $user);
         $can_event_clicks = $this->is_item_allowed_for_user('event_clicks', $user);
@@ -315,6 +320,9 @@ class AdminPortal
         }
         if (!$can_matches && function_exists('remove_submenu_page')) {
             remove_submenu_page('matchmaking-pool', 'matchmaking-matches');
+        }
+        if (!$can_waiting_list && function_exists('remove_submenu_page')) {
+            remove_submenu_page('matchmaking-pool', 'matchmaking-waiting-list');
         }
         if (!$can_settings && function_exists('remove_submenu_page')) {
             remove_submenu_page('matchmaking-pool', 'matchmaking-settings');
@@ -549,6 +557,11 @@ class AdminPortal
             $is_allowed = true;
         }
 
+        // 2b. Waiting List
+        if ($page === 'matchmaking-waiting-list' && $this->is_item_allowed_for_user('waiting_list', $user)) {
+            $is_allowed = true;
+        }
+
         // 3. Settings
         if ($page === 'matchmaking-settings' && $this->is_item_allowed_for_user('settings', $user)) {
             $is_allowed = true;
@@ -749,6 +762,15 @@ class AdminPortal
 
         add_submenu_page(
             'matchmaking-pool',
+            __('Waiting List', 'matchmaker'),
+            __('Waiting List', 'matchmaker'),
+            'manage_matchmaker',
+            'matchmaking-waiting-list',
+            [$this, 'render_waiting_list_page']
+        );
+
+        add_submenu_page(
+            'matchmaking-pool',
             __('Settings', 'matchmaker'),
             __('Settings', 'matchmaker'),
             'manage_matchmaker',
@@ -940,6 +962,15 @@ class AdminPortal
             update_option('mm_page_account_id', (int) ($_POST['mm_page_account_id'] ?? 0));
             update_option('mm_page_checkout_id', (int) ($_POST['mm_page_checkout_id'] ?? 0));
             update_option('mm_page_events_id', (int) ($_POST['mm_page_events_id'] ?? 0));
+            update_option('mm_page_waiting_list_id', (int) ($_POST['mm_page_waiting_list_id'] ?? 0));
+
+            // Waiting List Mode
+            update_option('mm_waiting_list_enabled', !empty($_POST['mm_waiting_list_enabled']) ? 1 : 0);
+            $excluded_levels = [];
+            if (isset($_POST['mm_waiting_list_excluded_levels']) && is_array($_POST['mm_waiting_list_excluded_levels'])) {
+                $excluded_levels = array_values(array_unique(array_filter(array_map('intval', $_POST['mm_waiting_list_excluded_levels']), static fn(int $id): bool => $id > 0)));
+            }
+            update_option('mm_waiting_list_excluded_levels', $excluded_levels);
 
             if (isset($_POST['mm_free_reg_form_id'])) {
                 update_option('mm_free_reg_form_id', sanitize_text_field(wp_unslash($_POST['mm_free_reg_form_id'])));
@@ -1628,6 +1659,9 @@ class AdminPortal
         $page_account       = (int) get_option('mm_page_account_id', 0);
         $page_checkout      = (int) get_option('mm_page_checkout_id', 0);
         $page_events        = (int) get_option('mm_page_events_id', 0);
+        $page_waiting_list  = (int) get_option('mm_page_waiting_list_id', 0);
+        $waiting_list_enabled  = (bool) get_option('mm_waiting_list_enabled', false);
+        $waiting_list_excluded = \Matchmaker\Service\WaitingListService::instance()->get_excluded_level_ids();
         $free_form_id       = (string) get_option('mm_free_reg_form_id', '2784843');
 
         // 4. Events Configuration
@@ -2551,6 +2585,137 @@ class AdminPortal
             ]);
         } else {
             wp_send_json_error(['message' => __('A match record already exists for this pair in the database.', 'matchmaker')]);
+        }
+    }
+
+    /**
+     * Render Waiting List Admin Sub-Menu Page.
+     *
+     * @return void
+     */
+    public function render_waiting_list_page(): void
+    {
+        if (!current_user_can('manage_matchmaker')) {
+            wp_die(__('Unauthorized access.', 'matchmaker'));
+        }
+
+        $repo    = MatchRepository::instance();
+        $service = \Matchmaker\Service\WaitingListService::instance();
+
+        $filter_status  = sanitize_key((string) ($_GET['wl_status'] ?? ''));
+        $filter_level   = isset($_GET['wl_level']) && $_GET['wl_level'] !== '' ? (string) (int) $_GET['wl_level'] : '';
+        $filter_visitor = sanitize_key((string) ($_GET['wl_visitor'] ?? ''));
+        $search_query   = sanitize_text_field(wp_unslash((string) ($_GET['s'] ?? '')));
+
+        $per_page     = 30;
+        $current_page = max(1, (int) ($_GET['paged'] ?? 1));
+        $offset       = ($current_page - 1) * $per_page;
+
+        $filter_args = [
+            'status'       => $filter_status,
+            'level_id'     => $filter_level !== '' ? (int) $filter_level : -1,
+            'visitor_type' => $filter_visitor,
+            'search'       => $search_query,
+            'limit'        => $per_page,
+            'offset'       => $offset,
+        ];
+
+        $entries          = $repo->get_waiting_list_entries($filter_args);
+        $total_items      = $repo->count_waiting_list_entries($filter_args);
+        $total_pages      = max(1, (int) ceil($total_items / $per_page));
+        $stats            = $repo->get_waiting_list_stats();
+        $pmpro_levels     = function_exists('pmpro_getAllLevels') ? pmpro_getAllLevels(true, true) : [];
+        if (!is_array($pmpro_levels)) {
+            $pmpro_levels = [];
+        }
+        $wl_enabled       = $service->is_enabled();
+        $default_subject  = $service->get_default_subject();
+        $default_template = $service->get_default_template();
+        $placeholders     = $service->get_placeholders_guide();
+
+        require dirname(__DIR__) . '/View/admin/waiting-list/waiting-list.php';
+    }
+
+    /**
+     * AJAX: Send customizable bulk email to selected or filtered Waiting List entries.
+     *
+     * @return void
+     */
+    public function ajax_send_waiting_list_bulk_email(): void
+    {
+        check_ajax_referer('mm_admin_nonce', 'nonce');
+
+        if (!current_user_can('manage_matchmaker')) {
+            wp_send_json_error(['message' => __('Unauthorized.', 'matchmaker')], 403);
+        }
+
+        $scope    = sanitize_key((string) ($_POST['scope'] ?? 'selected'));
+        $subject  = sanitize_text_field(wp_unslash((string) ($_POST['subject'] ?? '')));
+        $template = wp_kses_post(wp_unslash((string) ($_POST['template'] ?? '')));
+
+        $entry_ids = [];
+        if ($scope === 'filtered') {
+            $filter_args = [
+                'status'       => sanitize_key((string) ($_POST['wl_status'] ?? '')),
+                'level_id'     => (isset($_POST['wl_level']) && $_POST['wl_level'] !== '') ? (int) $_POST['wl_level'] : -1,
+                'visitor_type' => sanitize_key((string) ($_POST['wl_visitor'] ?? '')),
+                'search'       => sanitize_text_field(wp_unslash((string) ($_POST['s'] ?? ''))),
+                'limit'        => 5000,
+                'offset'       => 0,
+            ];
+            $rows      = MatchRepository::instance()->get_waiting_list_entries($filter_args);
+            $entry_ids = array_column($rows, 'id');
+        } else {
+            $raw_ids   = isset($_POST['entry_ids']) && is_array($_POST['entry_ids']) ? $_POST['entry_ids'] : [];
+            $entry_ids = array_map('intval', $raw_ids);
+        }
+
+        $result = \Matchmaker\Service\WaitingListService::instance()->queue_bulk_email($entry_ids, $subject, $template);
+        if (!empty($result['success'])) {
+            wp_send_json_success($result);
+        } else {
+            wp_send_json_error($result);
+        }
+    }
+
+    /**
+     * AJAX: Save default Waiting List bulk email subject & template.
+     *
+     * @return void
+     */
+    public function ajax_save_waiting_list_email_default(): void
+    {
+        check_ajax_referer('mm_admin_nonce', 'nonce');
+
+        if (!current_user_can('manage_matchmaker')) {
+            wp_send_json_error(['message' => __('Unauthorized.', 'matchmaker')], 403);
+        }
+
+        $subject  = sanitize_text_field(wp_unslash((string) ($_POST['subject'] ?? '')));
+        $template = wp_kses_post(wp_unslash((string) ($_POST['template'] ?? '')));
+
+        \Matchmaker\Service\WaitingListService::instance()->save_default_template($subject, $template);
+        wp_send_json_success(['message' => __('Default Waiting List email template saved.', 'matchmaker')]);
+    }
+
+    /**
+     * AJAX: Delete a Waiting List entry.
+     *
+     * @return void
+     */
+    public function ajax_delete_waiting_list_entry(): void
+    {
+        check_ajax_referer('mm_admin_nonce', 'nonce');
+
+        if (!current_user_can('manage_matchmaker')) {
+            wp_send_json_error(['message' => __('Unauthorized.', 'matchmaker')], 403);
+        }
+
+        $entry_id = (int) ($_POST['entry_id'] ?? 0);
+        if (MatchRepository::instance()->delete_waiting_list_entry($entry_id)) {
+            wp_send_json_success(['message' => __('Waiting list entry deleted.', 'matchmaker')]);
+        } else {
+            wp_send_json_error(['message' => __('Could not delete waiting list entry.', 'matchmaker')]);
         }
     }
 }

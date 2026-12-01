@@ -3765,3 +3765,23 @@ This document maintains a chronological, step-by-step history of all features, a
     - Added `check_admin_referer()` mock, updated `"Candidate #{id}"` and legacy `mm_has_one_on_one` expectations, and added 3 new unit tests covering post-title sync, stale meta cleanup / unblocked cancellation, and the Admin Settings full sync action.
 - **Verification**:
   - Executed automated test runner (`tests/run_tests.php`) — **all 290 unit and integration tests passed with 100% success rate (0 failures, 0 errors)**.
+
+---
+
+## 2026-12-01 — Task 171: Toggleable Waiting List Mode, Checkout Redirect & Bulk Email Sub-Menu
+
+- **Objective**:
+  1. Add a Settings-controlled Waiting List mode (`mm_waiting_list_enabled`, `mm_page_waiting_list_id`, `mm_waiting_list_excluded_levels`) that redirects non-admin visitors from PMPro checkout pages to the Waiting List page while preserving full portal/dashboard access for existing members.
+  2. Provide `[matchmaker_waiting_list_form]` (`first_name`, `last_name`, `email`, pre-filled for logged-in users) that stores entries in `wp_matchmaker_waiting_list` (unique per `email + level_id`) with source `level_id` and `checkout_url` without creating WordPress users, and links entries to existing/future WordPress accounts by email.
+  3. Add the **Matchmaking → Waiting List** admin sub-menu with filters, New Visitor vs Existing Member badges, and customizable asynchronous bulk email dispatch via Action Scheduler (`{checkout_url}` per entry).
+- **Implemented**:
+  - `src/Core/DBMigrator.php`: Bumped DB schema to `2.15.0` and added `wp_matchmaker_waiting_list` table.
+  - `src/Repository/MatchRepository.php`: Added `upsert_waiting_list_entry()`, `get_waiting_list_entries()`, `count_waiting_list_entries()`, `get_waiting_list_stats()`, `get_waiting_list_entries_by_ids()`, `mark_waiting_list_notified()`, `link_waiting_list_user_by_email()`, and `delete_waiting_list_entry()`.
+  - `src/Service/ProfileService.php`: Added `get_waiting_list_url()`.
+  - `src/Service/WaitingListService.php`: Added Waiting List settings helpers, placeholder interpolation, and Action Scheduler batch email processing (`mm_process_waiting_list_email_batch`).
+  - `src/Frontend/WaitingListController.php`: Added `template_redirect` checkout redirect with admin bypass & checkout notice banner, `[matchmaker_waiting_list_form]` shortcode, AJAX submission handler, and `user_register` / `pmpro_after_checkout` email linking hooks.
+  - `src/Admin/AdminPortal.php`, `src/View/admin/settings/settings.php`, `src/View/admin/waiting-list/waiting-list.php`: Added Waiting List submenu, Role Access Matrix entry, Settings UI card, and Admin Waiting List page with customizable bulk email composer.
+  - `matchmaker.php`: Bootstrapped `WaitingListService` and `WaitingListController`, bumped `MM_VERSION` to `2.18.0`.
+  - `tests/DBMigratorTest.php`, `tests/Unit/WaitingListTest.php`, `tests/run_tests.php`: Updated DB migration assertions and added 7 unit tests.
+- **Verification**:
+  - Executed `tests/run_tests.php` — **all 297 unit and integration tests passed (0 failures, 0 errors)**.

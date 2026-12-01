@@ -3384,4 +3384,331 @@ class MatchRepository
 
         return (int) ($count ?: 0);
     }
+
+    // =========================================================================
+    // WAITING LIST CRUD
+    // =========================================================================
+
+    /**
+     * Insert or update a waiting list entry (unique on email + level_id).
+     *
+     * @param string   $first_name
+     * @param string   $last_name
+     * @param string   $email
+     * @param int      $level_id
+     * @param string   $level_name
+     * @param string   $checkout_url
+     * @param int|null $user_id
+     * @return int|false Entry ID or false on failure.
+     */
+    public function upsert_waiting_list_entry(
+        string $first_name,
+        string $last_name,
+        string $email,
+        int $level_id,
+        string $level_name,
+        string $checkout_url,
+        ?int $user_id = null
+    ): int|false {
+        $email = strtolower(trim($email));
+        if ($email === '') {
+            return false;
+        }
+
+        global $wpdb;
+        $table = $wpdb->prefix . 'matchmaker_waiting_list';
+        $now   = gmdate('Y-m-d H:i:s');
+
+        $existing_id = $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT id FROM {$table} WHERE email = %s AND level_id = %d LIMIT 1",
+                $email,
+                max(0, $level_id)
+            )
+        );
+
+        if ($existing_id) {
+            $data = [
+                'first_name'   => $first_name,
+                'last_name'    => $last_name,
+                'level_name'   => $level_name,
+                'checkout_url' => $checkout_url,
+                'updated_at'   => $now,
+            ];
+            if ($user_id !== null && $user_id > 0) {
+                $data['user_id'] = $user_id;
+            }
+            $wpdb->update($table, $data, ['id' => (int) $existing_id]);
+            return (int) $existing_id;
+        }
+
+        $inserted = $wpdb->insert(
+            $table,
+            [
+                'first_name'   => $first_name,
+                'last_name'    => $last_name,
+                'email'        => $email,
+                'level_id'     => max(0, $level_id),
+                'level_name'   => $level_name,
+                'checkout_url' => $checkout_url,
+                'user_id'      => ($user_id !== null && $user_id > 0) ? $user_id : null,
+                'status'       => 'waiting',
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ]
+        );
+
+        return $inserted !== false ? (int) $wpdb->insert_id : false;
+    }
+
+    /**
+     * Build shared WHERE clause + params for waiting list queries.
+     *
+     * @param array<string, mixed> $args
+     * @return array{where: string, params: array<int, mixed>}
+     */
+    private function build_waiting_list_where(array $args): array
+    {
+        global $wpdb;
+        $clauses = ['1=1'];
+        $params  = [];
+
+        $status = (string) ($args['status'] ?? '');
+        if (in_array($status, ['waiting', 'notified', 'converted'], true)) {
+            $clauses[] = 'w.status = %s';
+            $params[]  = $status;
+        }
+
+        if (isset($args['level_id']) && $args['level_id'] !== '' && (int) $args['level_id'] >= 0) {
+            $clauses[] = 'w.level_id = %d';
+            $params[]  = (int) $args['level_id'];
+        }
+
+        $visitor_type = (string) ($args['visitor_type'] ?? '');
+        if ($visitor_type === 'existing') {
+            $clauses[] = 'w.user_id IS NOT NULL AND w.user_id > 0';
+        } elseif ($visitor_type === 'new') {
+            $clauses[] = '(w.user_id IS NULL OR w.user_id = 0)';
+        }
+
+        $search = trim((string) ($args['search'] ?? ''));
+        if ($search !== '') {
+            $like      = '%' . $wpdb->esc_like($search) . '%';
+            $clauses[] = '(w.first_name LIKE %s OR w.last_name LIKE %s OR w.email LIKE %s OR w.level_name LIKE %s)';
+            $params[]  = $like;
+            $params[]  = $like;
+            $params[]  = $like;
+            $params[]  = $like;
+        }
+
+        return [
+            'where'  => implode(' AND ', $clauses),
+            'params' => $params,
+        ];
+    }
+
+    /**
+     * Get filtered waiting list entries joined with WP user & pool metadata.
+     *
+     * @param array<string, mixed> $args
+     * @return array<int, array<string, mixed>>
+     */
+    public function get_waiting_list_entries(array $args = []): array
+    {
+        global $wpdb;
+        $table      = $wpdb->prefix . 'matchmaker_waiting_list';
+        $pool_table = $wpdb->prefix . 'matchmaking_pool';
+        $users_join = !empty($wpdb->users) ? "LEFT JOIN {$wpdb->users} u ON u.ID = w.user_id" : '';
+        $users_cols = !empty($wpdb->users) ? ', u.display_name AS wp_display_name' : '';
+
+        $built  = $this->build_waiting_list_where($args);
+        $where  = $built['where'];
+        $params = $built['params'];
+
+        $limit  = max(1, (int) ($args['limit'] ?? 50));
+        $offset = max(0, (int) ($args['offset'] ?? 0));
+
+        $sql = "SELECT w.*, pool.user_type AS pool_user_type{$users_cols}
+                FROM {$table} w
+                LEFT JOIN {$pool_table} pool ON pool.user_id = w.user_id
+                {$users_join}
+                WHERE {$where}
+                ORDER BY w.created_at DESC, w.id DESC
+                LIMIT %d OFFSET %d";
+
+        $params[] = $limit;
+        $params[] = $offset;
+
+        $rows = $wpdb->get_results($wpdb->prepare($sql, $params), ARRAY_A);
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
+     * Count waiting list entries matching filter criteria.
+     *
+     * @param array<string, mixed> $args
+     * @return int
+     */
+    public function count_waiting_list_entries(array $args = []): int
+    {
+        global $wpdb;
+        $table  = $wpdb->prefix . 'matchmaker_waiting_list';
+        $built  = $this->build_waiting_list_where($args);
+        $sql    = "SELECT COUNT(*) FROM {$table} w WHERE {$built['where']}";
+
+        if (!empty($built['params'])) {
+            $sql = $wpdb->prepare($sql, $built['params']);
+        }
+
+        return (int) $wpdb->get_var($sql);
+    }
+
+    /**
+     * Get waiting list summary counts.
+     *
+     * @return array<string, int>
+     */
+    public function get_waiting_list_stats(): array
+    {
+        global $wpdb;
+        $table = $wpdb->prefix . 'matchmaker_waiting_list';
+
+        $row = $wpdb->get_row(
+            "SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN status = 'waiting' THEN 1 ELSE 0 END) AS waiting,
+                SUM(CASE WHEN status = 'notified' THEN 1 ELSE 0 END) AS notified,
+                SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) AS converted,
+                SUM(CASE WHEN user_id IS NOT NULL AND user_id > 0 THEN 1 ELSE 0 END) AS existing_users,
+                SUM(CASE WHEN user_id IS NULL OR user_id = 0 THEN 1 ELSE 0 END) AS new_visitors
+             FROM {$table}",
+            ARRAY_A
+        );
+
+        return [
+            'total'          => (int) ($row['total'] ?? 0),
+            'waiting'        => (int) ($row['waiting'] ?? 0),
+            'notified'       => (int) ($row['notified'] ?? 0),
+            'converted'      => (int) ($row['converted'] ?? 0),
+            'existing_users' => (int) ($row['existing_users'] ?? 0),
+            'new_visitors'   => (int) ($row['new_visitors'] ?? 0),
+        ];
+    }
+
+    /**
+     * Fetch waiting list rows by explicit IDs.
+     *
+     * @param array<int, int|string> $ids
+     * @return array<int, array<string, mixed>>
+     */
+    public function get_waiting_list_entries_by_ids(array $ids): array
+    {
+        $clean_ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+        if (empty($clean_ids)) {
+            return [];
+        }
+
+        global $wpdb;
+        $table        = $wpdb->prefix . 'matchmaker_waiting_list';
+        $placeholders = implode(',', array_fill(0, count($clean_ids), '%d'));
+        $sql          = $wpdb->prepare("SELECT * FROM {$table} WHERE id IN ({$placeholders})", $clean_ids);
+        $rows         = $wpdb->get_results($sql, ARRAY_A);
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
+     * Mark waiting list entries as notified.
+     *
+     * @param array<int, int|string> $ids
+     * @return int Number of updated rows.
+     */
+    public function mark_waiting_list_notified(array $ids): int
+    {
+        $clean_ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+        if (empty($clean_ids)) {
+            return 0;
+        }
+
+        global $wpdb;
+        $table        = $wpdb->prefix . 'matchmaker_waiting_list';
+        $now          = gmdate('Y-m-d H:i:s');
+        $placeholders = implode(',', array_fill(0, count($clean_ids), '%d'));
+        $params       = array_merge([$now, $now], $clean_ids);
+
+        $updated = $wpdb->query(
+            $wpdb->prepare(
+                "UPDATE {$table}
+                 SET status = CASE WHEN status = 'converted' THEN 'converted' ELSE 'notified' END,
+                     notified_at = %s,
+                     updated_at = %s
+                 WHERE id IN ({$placeholders})",
+                $params
+            )
+        );
+
+        return $updated !== false ? (int) $updated : 0;
+    }
+
+    /**
+     * Link waiting list entries to a WordPress user ID by email, and optionally mark converted for a level.
+     *
+     * @param string $email
+     * @param int    $user_id
+     * @param int    $converted_level_id Optional level ID that was just checked out.
+     * @return int Number of affected rows.
+     */
+    public function link_waiting_list_user_by_email(string $email, int $user_id, int $converted_level_id = 0): int
+    {
+        $email = strtolower(trim($email));
+        if ($email === '' || $user_id <= 0) {
+            return 0;
+        }
+
+        global $wpdb;
+        $table = $wpdb->prefix . 'matchmaker_waiting_list';
+        $now   = gmdate('Y-m-d H:i:s');
+
+        $affected = (int) $wpdb->query(
+            $wpdb->prepare(
+                "UPDATE {$table} SET user_id = %d, updated_at = %s WHERE email = %s AND (user_id IS NULL OR user_id = 0)",
+                $user_id,
+                $now,
+                $email
+            )
+        );
+
+        if ($converted_level_id > 0) {
+            $affected += (int) $wpdb->query(
+                $wpdb->prepare(
+                    "UPDATE {$table} SET user_id = %d, status = 'converted', updated_at = %s WHERE email = %s AND (level_id = %d OR level_id = 0)",
+                    $user_id,
+                    $now,
+                    $email,
+                    $converted_level_id
+                )
+            );
+        }
+
+        return $affected;
+    }
+
+    /**
+     * Delete a single waiting list entry by ID.
+     *
+     * @param int $id
+     * @return bool
+     */
+    public function delete_waiting_list_entry(int $id): bool
+    {
+        if ($id <= 0) {
+            return false;
+        }
+
+        global $wpdb;
+        $table   = $wpdb->prefix . 'matchmaker_waiting_list';
+        $deleted = $wpdb->delete($table, ['id' => $id], ['%d']);
+
+        return $deleted !== false && $deleted > 0;
+    }
 }
