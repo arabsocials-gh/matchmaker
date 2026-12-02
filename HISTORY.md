@@ -3785,3 +3785,15 @@ This document maintains a chronological, step-by-step history of all features, a
   - `tests/DBMigratorTest.php`, `tests/Unit/WaitingListTest.php`, `tests/run_tests.php`: Updated DB migration assertions and added 7 unit tests.
 - **Verification**:
   - Executed `tests/run_tests.php` — **all 297 unit and integration tests passed (0 failures, 0 errors)**.
+
+---
+
+## 2026-12-02 — Task 172: Increase Profile Photo Upload Limit to 5 MB
+
+- **Objective**: Increase the maximum allowed profile photo upload size from 500KB (`512,000` bytes) to 5 MB (`5,242,880` bytes).
+- **Implemented**:
+  - `src/Frontend/FormController.php`: Updated `$max_file_size` to `5 * 1024 * 1024` (5 MB), section description hint, and error message.
+  - `assets/js/matchmaking-form.js`: Updated `MAX_IMAGE_SIZE_BYTES` to `5 * 1024 * 1024` (5 MB) and client-side error messages.
+  - `tests/Unit/FormWizardAndShortcodesTest.php`: Updated photo section hint and oversized photo rejection test to 5 MB.
+- **Verification**:
+  - Executed `tests/run_tests.php` — **all 297 unit and integration tests passed (0 failures, 0 errors)**.

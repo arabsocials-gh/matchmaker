@@ -715,7 +715,7 @@
     ------------------------------------------------------- */
     var ALLOWED_IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp'];
     var ALLOWED_IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/pjpeg'];
-    var MAX_IMAGE_SIZE_BYTES = 500 * 1024; // 500KB limit (512,000 bytes)
+    var MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB limit (5,242,880 bytes)
 
     function setPhotoError(box) {
         if (!box) return;
@@ -782,7 +782,7 @@
                 if (oldImgSize) oldImgSize.remove();
                 box.classList.remove('has-preview');
 
-                var sizeMsg = 'File size exceeds the 500KB limit for ' + photoName + '. Please upload an image under 500KB.';
+                var sizeMsg = 'File size exceeds the 5MB limit for ' + photoName + '. Please upload an image under 5MB.';
                 setPhotoError(box);
                 showMessage(sizeMsg, 'error');
                 return;
@@ -934,7 +934,7 @@
                     }
 
                     if (fFile.size > MAX_IMAGE_SIZE_BYTES) {
-                        var errSize = 'File size exceeds the 500KB limit for ' + fName + '. Please upload an image under 500KB.';
+                        var errSize = 'File size exceeds the 5MB limit for ' + fName + '. Please upload an image under 5MB.';
                         if (fBox) setPhotoError(fBox);
                         showMessage(errSize, 'error');
                         return false;

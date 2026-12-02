@@ -330,7 +330,7 @@ class FormController {
                         <?php echo $this->fg->render_single_field('user_income', $v); ?>
                     <?php echo $this->fg->section_close(); ?>
 
-                    <?php echo $this->fg->section_open('camera', 'Profile Photos', 'Upload 3 clear, recent photos (Allowed formats: PNG, JPG, JPEG, WEBP | Max size: 500KB each). Only first one is mandatory and additional photos are optional.', 'upload-section', true); ?>
+                    <?php echo $this->fg->section_open('camera', 'Profile Photos', 'Upload 3 clear, recent photos (Allowed formats: PNG, JPG, JPEG, WEBP | Max size: 5MB each). Only first one is mandatory and additional photos are optional.', 'upload-section', true); ?>
                         <?php echo $this->fg->render_single_field('user_photo1', $v); ?>
                         <?php echo $this->fg->render_single_field('user_photo2', $v); ?>
                         <?php echo $this->fg->render_single_field('user_photo3', $v); ?>
@@ -522,10 +522,10 @@ class FormController {
             wp_send_json_error(['message' => __('Photo 1 is mandatory. Please provide your main profile photo.', 'matchmaker')]);
         }
 
-        // 4b. Validate image formats & size (Allowed: PNG, JPG, JPEG, WEBP | Max: 500KB each)
+        // 4b. Validate image formats & size (Allowed: PNG, JPG, JPEG, WEBP | Max: 5MB each)
         $allowed_extensions = ['jpg', 'jpeg', 'png', 'webp'];
         $allowed_mimes      = ['image/jpeg', 'image/png', 'image/webp', 'image/pjpeg'];
-        $max_file_size      = 500 * 1024; // 500 KB in bytes (512,000 bytes)
+        $max_file_size      = 5 * 1024 * 1024; // 5 MB in bytes (5,242,880 bytes)
 
         if (!empty($_FILES['form_fields']) && is_array($_FILES['form_fields']['name'] ?? null)) {
             foreach (['user_photo1', 'user_photo2', 'user_photo3'] as $photo_k) {
@@ -562,7 +562,7 @@ class FormController {
                     }
                     wp_send_json_error([
                         'message' => sprintf(
-                            __('File size exceeds the 500KB limit for %s. Please upload an image under 500KB.', 'matchmaker'),
+                            __('File size exceeds the 5MB limit for %s. Please upload an image under 5MB.', 'matchmaker'),
                             $photo_label
                         )
                     ]);
