@@ -3797,3 +3797,20 @@ This document maintains a chronological, step-by-step history of all features, a
   - `tests/Unit/FormWizardAndShortcodesTest.php`: Updated photo section hint and oversized photo rejection test to 5 MB.
 - **Verification**:
   - Executed `tests/run_tests.php` — **all 297 unit and integration tests passed (0 failures, 0 errors)**.
+
+---
+
+## 2026-12-03 — Task 173: PMPro Checkout Phone Number, Optional SMS Consents & Standard Phone Formatting
+
+- **Objective**:
+  1. Add a `phone_number` field on the PMPro checkout page right after Confirm Email, saving to `phone_number` usermeta (matching the questionnaire form).
+  2. Add two optional SMS consent checkboxes below the AUP checkbox (transactional/informational SMS and marketing/promotional SMS) with links to Terms & Conditions and Privacy Policy, without displaying any "optional" label.
+  3. Apply standard real-time JS phone formatting and server-side DB formatting on both PMPro checkout and the questionnaire form.
+- **Implemented**:
+  - `assets/js/phone-mask.js`: Implemented real-time phone formatter (`(XXX) XXX-XXXX`, `+1 (XXX) XXX-XXXX`, `+CCC XXX XXX XXXX`) binding to `#mm_phone_number`, `input[name="form_fields[phone_number]"]`, and `[data-mm-phone-mask="1"]`.
+  - `src/Repository/MatchRepository.php`: Added `format_phone_number()` matching the JS formatter.
+  - `src/Frontend/FormController.php`: Enqueued `phone-mask.js` and formatted `phone_number` via `MatchRepository::format_phone_number()` on submission.
+  - `src/Frontend/AuthController.php`: Added `phone_number` input and both optional SMS consent checkboxes (`mm_sms_transactional_consent`, `mm_sms_marketing_consent`) to PMPro checkout, inherited PMPro classes in JS, validated `phone_number`, and unified checkout/registration field persistence into `save_checkout_and_registration_fields()`.
+  - `tests/Unit/AuthAndRedirectsTest.php`: Added unit assertions for phone formatting, checkout markup, optional SMS validation, and usermeta persistence.
+- **Verification**:
+  - Executed `tests/run_tests.php` — **all 298 unit and integration tests passed (0 failures, 0 errors)**.

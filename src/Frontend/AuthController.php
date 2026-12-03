@@ -699,13 +699,25 @@ class AuthController
         }
         $rendered = true;
 
+        $phone_val       = sanitize_text_field((string) ($_REQUEST['phone_number'] ?? $_POST['phone_number'] ?? ''));
         $dob_val         = sanitize_text_field((string) ($_REQUEST['user_dob'] ?? $_POST['user_dob'] ?? ''));
         $age_checked     = (!empty($_REQUEST['mm_age_confirmed']) || !empty($_POST['mm_age_confirmed']) || !empty($_REQUEST['age_confirmed']) || !empty($_POST['age_confirmed'])) ? ' checked="checked"' : '';
         $privacy_checked = (!empty($_REQUEST['privacy_policy_consent']) || !empty($_POST['privacy_policy_consent']) || !empty($_REQUEST['mm_privacy_policy_consent']) || !empty($_POST['mm_privacy_policy_consent'])) ? ' checked="checked"' : '';
         $aup_checked     = (!empty($_REQUEST['mm_aup_consent']) || !empty($_POST['mm_aup_consent']) || !empty($_REQUEST['aup_consent']) || !empty($_POST['aup_consent'])) ? ' checked="checked"' : '';
+        $sms_tx_checked  = !empty($_REQUEST['mm_sms_transactional_consent']) || !empty($_POST['mm_sms_transactional_consent']) ? ' checked="checked"' : '';
+        $sms_mk_checked  = !empty($_REQUEST['mm_sms_marketing_consent']) || !empty($_POST['mm_sms_marketing_consent']) ? ' checked="checked"' : '';
 
         $privacy_url = function_exists('home_url') ? home_url('/privacy-policy/') : 'https://arabzawaj.org/privacy-policy/';
         $aup_url     = function_exists('home_url') ? home_url('/law-enforcement-requests-member-safety-policy/') : 'https://arabzawaj.org/law-enforcement-requests-member-safety-policy/';
+        $terms_url   = 'https://arabzawaj.org/terms-conditions/';
+
+        if (function_exists('wp_enqueue_script')) {
+            $plugin_url = defined('MM_URL') ? MM_URL : plugin_dir_url(dirname(__FILE__, 3));
+            $mask_file  = dirname(__DIR__, 2) . '/assets/js/phone-mask.js';
+            $base_ver   = defined('MM_VERSION') ? MM_VERSION : '2.18.0';
+            $mask_ver   = $base_ver . '.' . (file_exists($mask_file) ? (string) filemtime($mask_file) : '0');
+            wp_enqueue_script('mm-phone-mask', $plugin_url . 'assets/js/phone-mask.js', [], $mask_ver, true);
+        }
 
         ?>
         <style>
@@ -726,6 +738,8 @@ class AuthController
             clear: both !important;
         }
         #pmpro_privacy_policy_wrapper input[type="date"],
+        #pmpro_privacy_policy_wrapper input[type="tel"],
+        #pmpro_privacy_policy_wrapper #mm_phone_number,
         #pmpro_privacy_policy_wrapper #user_dob {
             width: 100% !important;
             max-width: 100% !important;
@@ -734,14 +748,21 @@ class AuthController
         }
         #pmpro_privacy_policy_wrapper .pmpro_checkout-field-age-confirm,
         #pmpro_privacy_policy_wrapper .pmpro_checkout-field-privacy-policy,
-        #pmpro_privacy_policy_wrapper .pmpro_checkout-field-aup {
+        #pmpro_privacy_policy_wrapper .pmpro_checkout-field-aup,
+        #pmpro_privacy_policy_wrapper .pmpro_checkout-field-sms-consent {
             width: 100% !important;
             max-width: 100% !important;
             box-sizing: border-box !important;
         }
         </style>
         <div id="pmpro_privacy_policy_wrapper" class="pmpro_checkout-fields-compliance" style="width: 100% !important; max-width: 100% !important; flex: 0 0 100% !important; grid-column: 1 / -1 !important; clear: both !important; margin: 16px 0 20px 0; box-sizing: border-box; display: block;">
-            
+
+            <!-- 0. Phone Number Field (right after Confirm Email) -->
+            <div class="pmpro_checkout-field pmpro_checkout-field-phone_number pmpro_checkout-field-tel" style="width: 100% !important; max-width: 100% !important; margin: 16px 0; box-sizing: border-box;">
+                <label for="mm_phone_number" class="pmpro_label"><?php esc_html_e('Phone Number', 'matchmaker'); ?> <span class="pmpro_asterisk" style="color: #e11d48; font-weight: bold;">*</span></label>
+                <input type="tel" id="mm_phone_number" name="phone_number" value="<?php echo esc_attr($phone_val); ?>" data-mm-phone-mask="1" required="required" placeholder="(555) 123-4567" class="input pmpro_required pmpro_input" style="width: 100% !important; max-width: 100% !important; box-sizing: border-box !important;" />
+            </div>
+
             <!-- 1. Date of Birth Field -->
             <div class="pmpro_checkout-field pmpro_checkout-field-user_dob pmpro_checkout-field-date" style="width: 100% !important; max-width: 100% !important; margin: 16px 0; box-sizing: border-box;">
                 <label for="user_dob" class="pmpro_label"><?php esc_html_e('Date of Birth', 'matchmaker'); ?> <span class="pmpro_asterisk" style="color: #e11d48; font-weight: bold;">*</span></label>
@@ -791,6 +812,38 @@ class AuthController
                             /* translators: %s: AUP link */
                             __('I have read and agree to the %s <span class="pmpro_asterisk" style="color: #e11d48; font-weight: bold;">*</span>', 'matchmaker'),
                             '<a href="' . esc_url($aup_url) . '" target="_blank" rel="noopener noreferrer" style="color: #CC723F; font-weight: 600; text-decoration: underline;">' . esc_html__('AUP', 'matchmaker') . '</a>'
+                        );
+                        ?>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 5. Transactional SMS Consent Checkbox (Optional, no optional label) -->
+            <div class="pmpro_checkout-field pmpro_checkout-field-checkbox pmpro_checkout-field-sms-consent" style="width: 100% !important; max-width: 100% !important; margin-bottom: 12px; padding: 14px 16px; background: #FFFDF9; border: 1px solid #F0E6D8; border-radius: 8px; box-sizing: border-box;">
+                <div class="pmpro_checkout-field-inner" style="display: flex; align-items: flex-start; gap: 10px;">
+                    <input type="checkbox" id="mm_sms_transactional_consent" name="mm_sms_transactional_consent" value="1" <?php echo $sms_tx_checked; ?> style="margin-top: 3px; accent-color: #CC723F; width: 18px; height: 18px; flex-shrink: 0; cursor: pointer;" />
+                    <label for="mm_sms_transactional_consent" class="pmpro_label" style="font-size: 13px; line-height: 1.55; color: #334155; margin: 0; cursor: pointer; display: inline;">
+                        <?php
+                        printf(
+                            esc_html__('I agree to receive recurring transactional and informational text messages from Arab Zawaj regarding my membership, account notifications, matchmaking updates, potential matches, and introductions. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for assistance. Consent is not a condition of membership or purchase. See our %1$s and %2$s.', 'matchmaker'),
+                            '<a href="' . esc_url($terms_url) . '" target="_blank" rel="noopener noreferrer" style="color: #CC723F; font-weight: 600; text-decoration: underline;">' . esc_html__('Terms & Conditions', 'matchmaker') . '</a>',
+                            '<a href="' . esc_url($privacy_url) . '" target="_blank" rel="noopener noreferrer" style="color: #CC723F; font-weight: 600; text-decoration: underline;">' . esc_html__('Privacy Policy', 'matchmaker') . '</a>'
+                        );
+                        ?>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 6. Marketing SMS Consent Checkbox (Optional, no optional label) -->
+            <div class="pmpro_checkout-field pmpro_checkout-field-checkbox pmpro_checkout-field-sms-consent" style="width: 100% !important; max-width: 100% !important; margin-bottom: 16px; padding: 14px 16px; background: #FFFDF9; border: 1px solid #F0E6D8; border-radius: 8px; box-sizing: border-box;">
+                <div class="pmpro_checkout-field-inner" style="display: flex; align-items: flex-start; gap: 10px;">
+                    <input type="checkbox" id="mm_sms_marketing_consent" name="mm_sms_marketing_consent" value="1" <?php echo $sms_mk_checked; ?> style="margin-top: 3px; accent-color: #CC723F; width: 18px; height: 18px; flex-shrink: 0; cursor: pointer;" />
+                    <label for="mm_sms_marketing_consent" class="pmpro_label" style="font-size: 13px; line-height: 1.55; color: #334155; margin: 0; cursor: pointer; display: inline;">
+                        <?php
+                        printf(
+                            esc_html__('I agree to receive recurring marketing and promotional text messages from Arab Zawaj, including promotional offers, special announcements, and upcoming events. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for assistance. Consent is not a condition of membership or purchase. See our %1$s and %2$s.', 'matchmaker'),
+                            '<a href="' . esc_url($terms_url) . '" target="_blank" rel="noopener noreferrer" style="color: #CC723F; font-weight: 600; text-decoration: underline;">' . esc_html__('Terms & Conditions', 'matchmaker') . '</a>',
+                            '<a href="' . esc_url($privacy_url) . '" target="_blank" rel="noopener noreferrer" style="color: #CC723F; font-weight: 600; text-decoration: underline;">' . esc_html__('Privacy Policy', 'matchmaker') . '</a>'
                         );
                         ?>
                     </label>
@@ -917,40 +970,34 @@ class AuthController
 
                     // Dynamically inherit input classes from confirmEmail for perfect styling consistency
                     var userDob = document.getElementById('user_dob');
-                    if (userDob) {
-                        if (confirmEmail) {
-                            if (confirmEmail.className) {
-                                var classes = confirmEmail.className.split(/\s+/);
-                                for (var i = 0; i < classes.length; i++) {
-                                    var cls = classes[i].trim();
-                                    if (cls) {
-                                        if (!userDob.classList.contains(cls)) {
-                                            userDob.classList.add(cls);
-                                        }
-                                    }
+                    var phoneInput = document.getElementById('mm_phone_number');
+                    [userDob, phoneInput].forEach(function(el) {
+                        if (el && confirmEmail && confirmEmail.className) {
+                            var classes = confirmEmail.className.split(/\s+/);
+                            for (var i = 0; i < classes.length; i++) {
+                                var cls = classes[i].trim();
+                                if (cls && !el.classList.contains(cls)) {
+                                    el.classList.add(cls);
                                 }
                             }
                         }
-                    }
+                    });
 
                     // Dynamically inherit label classes if available
                     var confirmLabel = container ? container.querySelector('label') : null;
                     var dobLabel = wrapper.querySelector('label[for="user_dob"]');
-                    if (confirmLabel) {
-                        if (dobLabel) {
-                            if (confirmLabel.className) {
-                                var lClasses = confirmLabel.className.split(/\s+/);
-                                for (var j = 0; j < lClasses.length; j++) {
-                                    var lCls = lClasses[j].trim();
-                                    if (lCls) {
-                                        if (!dobLabel.classList.contains(lCls)) {
-                                            dobLabel.classList.add(lCls);
-                                        }
-                                    }
+                    var phoneLabel = wrapper.querySelector('label[for="mm_phone_number"]');
+                    [dobLabel, phoneLabel].forEach(function(lbl) {
+                        if (lbl && confirmLabel && confirmLabel.className) {
+                            var lClasses = confirmLabel.className.split(/\s+/);
+                            for (var j = 0; j < lClasses.length; j++) {
+                                var lCls = lClasses[j].trim();
+                                if (lCls && !lbl.classList.contains(lCls)) {
+                                    lbl.classList.add(lCls);
                                 }
                             }
                         }
-                    }
+                    });
                 }
             }
 
@@ -1095,6 +1142,17 @@ class AuthController
 
         global $pmpro_msg, $pmpro_msgt;
 
+        // 0. Validate Phone Number (if submitted via checkout form)
+        $raw_phone = sanitize_text_field((string) ($_REQUEST['phone_number'] ?? $_POST['phone_number'] ?? ''));
+        if (isset($_REQUEST['phone_number']) || isset($_POST['phone_number'])) {
+            $phone_digits = preg_replace('/\D+/', '', $raw_phone) ?? '';
+            if (strlen($phone_digits) < 7) {
+                $pmpro_msg  = __('Please enter a valid phone number.', 'matchmaker');
+                $pmpro_msgt = 'pmpro_error';
+                return false;
+            }
+        }
+
         // 1. Validate Date of Birth & Minimum Age (18+)
         $raw_dob = sanitize_text_field((string) ($_REQUEST['user_dob'] ?? $_POST['user_dob'] ?? ''));
         if ($raw_dob === '') {
@@ -1165,7 +1223,7 @@ class AuthController
     }
 
     /**
-     * Save DOB and compliance consent timestamps on successful checkout.
+     * Save phone number, DOB, and compliance/SMS consent timestamps on successful checkout.
      *
      * @param int   $user_id
      * @param mixed $morder
@@ -1173,64 +1231,42 @@ class AuthController
      */
     public function save_privacy_policy_consent_on_checkout(int $user_id, mixed $morder = null): void
     {
-        if ($user_id <= 0) {
-            return;
-        }
-
-        // 1. Save Date of Birth
-        $raw_dob = sanitize_text_field((string) ($_REQUEST['user_dob'] ?? $_POST['user_dob'] ?? ''));
-        if (!empty($raw_dob) && strtotime($raw_dob) !== false) {
-            $formatted_dob = gmdate('Y-m-d', (int) strtotime($raw_dob));
-            update_user_meta($user_id, 'user_dob', $formatted_dob);
-            update_user_meta($user_id, 'birth_date', $formatted_dob);
-
-            // Sync with pool if a record exists
-            $existing_pool = \Matchmaker\Repository\MatchRepository::instance()->get_user_pool($user_id);
-            if (!empty($existing_pool)) {
-                global $wpdb;
-                $pool_table = $wpdb->prefix . 'matchmaking_pool';
-                $wpdb->update($pool_table, ['birth_date' => $formatted_dob], ['user_id' => $user_id]);
-            }
-        }
-
-        // 2. Save Age Confirmation Timestamp
-        $age_confirmed = !empty($_REQUEST['mm_age_confirmed']) 
-            || !empty($_POST['mm_age_confirmed'])
-            || !empty($_REQUEST['age_confirmed']) 
-            || !empty($_POST['age_confirmed']);
-        if ($age_confirmed) {
-            update_user_meta($user_id, 'mm_age_confirmed', current_time('mysql'));
-        }
-
-        // 3. Save Privacy Policy Consent Timestamp
-        $privacy_consent = !empty($_REQUEST['privacy_policy_consent']) 
-            || !empty($_POST['privacy_policy_consent']) 
-            || !empty($_REQUEST['mm_privacy_policy_consent']) 
-            || !empty($_POST['mm_privacy_policy_consent']);
-        if ($privacy_consent) {
-            update_user_meta($user_id, 'mm_privacy_policy_consent', current_time('mysql'));
-        }
-
-        // 4. Save AUP Consent Timestamp
-        $aup_consent = !empty($_REQUEST['mm_aup_consent']) 
-            || !empty($_POST['mm_aup_consent'])
-            || !empty($_REQUEST['aup_consent']) 
-            || !empty($_POST['aup_consent']);
-        if ($aup_consent) {
-            update_user_meta($user_id, 'mm_aup_consent', current_time('mysql'));
-        }
+        $this->save_checkout_and_registration_fields($user_id, true);
     }
 
     /**
-     * Save DOB and compliance consent timestamps on standard user registration.
+     * Save phone number, DOB, and compliance/SMS consent timestamps on standard user registration.
      *
      * @param int $user_id
      * @return void
      */
     public function save_privacy_policy_consent_on_user_register(int $user_id): void
     {
+        $this->save_checkout_and_registration_fields($user_id, false);
+    }
+
+    /**
+     * Shared helper to persist checkout/registration phone number, DOB, and consents.
+     *
+     * @param int  $user_id
+     * @param bool $sync_pool Whether to sync birth_date to matchmaking_pool if row exists.
+     * @return void
+     */
+    private function save_checkout_and_registration_fields(int $user_id, bool $sync_pool): void
+    {
         if ($user_id <= 0) {
             return;
+        }
+
+        $repo = \Matchmaker\Repository\MatchRepository::instance();
+
+        // 0. Save formatted Phone Number (same usermeta key as questionnaire form)
+        $raw_phone = sanitize_text_field((string) ($_REQUEST['phone_number'] ?? $_POST['phone_number'] ?? ''));
+        if ($raw_phone !== '') {
+            $formatted_phone = $repo->format_phone_number($raw_phone);
+            if ($formatted_phone !== '') {
+                update_user_meta($user_id, 'phone_number', $formatted_phone);
+            }
         }
 
         // 1. Save Date of Birth
@@ -1239,33 +1275,50 @@ class AuthController
             $formatted_dob = gmdate('Y-m-d', (int) strtotime($raw_dob));
             update_user_meta($user_id, 'user_dob', $formatted_dob);
             update_user_meta($user_id, 'birth_date', $formatted_dob);
+
+            if ($sync_pool) {
+                $existing_pool = $repo->get_user_pool($user_id);
+                if (!empty($existing_pool)) {
+                    global $wpdb;
+                    $pool_table = $wpdb->prefix . 'matchmaking_pool';
+                    $wpdb->update($pool_table, ['birth_date' => $formatted_dob], ['user_id' => $user_id]);
+                }
+            }
         }
 
         // 2. Save Age Confirmation Timestamp
-        $age_confirmed = !empty($_REQUEST['mm_age_confirmed']) 
+        $age_confirmed = !empty($_REQUEST['mm_age_confirmed'])
             || !empty($_POST['mm_age_confirmed'])
-            || !empty($_REQUEST['age_confirmed']) 
+            || !empty($_REQUEST['age_confirmed'])
             || !empty($_POST['age_confirmed']);
         if ($age_confirmed) {
             update_user_meta($user_id, 'mm_age_confirmed', current_time('mysql'));
         }
 
         // 3. Save Privacy Policy Consent Timestamp
-        $privacy_consent = !empty($_REQUEST['privacy_policy_consent']) 
-            || !empty($_POST['privacy_policy_consent']) 
-            || !empty($_REQUEST['mm_privacy_policy_consent']) 
+        $privacy_consent = !empty($_REQUEST['privacy_policy_consent'])
+            || !empty($_POST['privacy_policy_consent'])
+            || !empty($_REQUEST['mm_privacy_policy_consent'])
             || !empty($_POST['mm_privacy_policy_consent']);
         if ($privacy_consent) {
             update_user_meta($user_id, 'mm_privacy_policy_consent', current_time('mysql'));
         }
 
         // 4. Save AUP Consent Timestamp
-        $aup_consent = !empty($_REQUEST['mm_aup_consent']) 
+        $aup_consent = !empty($_REQUEST['mm_aup_consent'])
             || !empty($_POST['mm_aup_consent'])
-            || !empty($_REQUEST['aup_consent']) 
+            || !empty($_REQUEST['aup_consent'])
             || !empty($_POST['aup_consent']);
         if ($aup_consent) {
             update_user_meta($user_id, 'mm_aup_consent', current_time('mysql'));
+        }
+
+        // 5. Save Optional SMS Consents (when checked)
+        if (!empty($_REQUEST['mm_sms_transactional_consent']) || !empty($_POST['mm_sms_transactional_consent'])) {
+            update_user_meta($user_id, 'mm_sms_transactional_consent', current_time('mysql'));
+        }
+        if (!empty($_REQUEST['mm_sms_marketing_consent']) || !empty($_POST['mm_sms_marketing_consent'])) {
+            update_user_meta($user_id, 'mm_sms_marketing_consent', current_time('mysql'));
         }
     }
 }

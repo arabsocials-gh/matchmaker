@@ -258,6 +258,15 @@ class AuthAndRedirectsTest
             throw new \RuntimeException("Expected compliance wrapper in HTML for logged-out user: " . $html);
         }
 
+        // Phone Number & Optional SMS Consent fields (without 'optional' label)
+        if (!str_contains($html, 'name="phone_number"')
+            || !str_contains($html, 'name="mm_sms_transactional_consent"')
+            || !str_contains($html, 'name="mm_sms_marketing_consent"')
+            || str_contains(strtolower($html), '(optional)')
+        ) {
+            throw new \RuntimeException("Expected phone_number and both SMS consent checkboxes without '(optional)' label.");
+        }
+
         // DOB field
         if (!str_contains($html, 'name="user_dob"') || !str_contains($html, 'Date of Birth')) {
             throw new \RuntimeException("Expected user_dob date field in HTML: " . $html);
@@ -556,6 +565,58 @@ class AuthAndRedirectsTest
             $GLOBALS['__mm_current_user_id'],
             $GLOBALS['__mm_last_redirect']
         );
+    }
+
+    public function test_checkout_phone_number_formatting_and_optional_sms_consents(): void
+    {
+        $repo = \Matchmaker\Repository\MatchRepository::instance();
+
+        // 1. Standard phone formatting
+        $checks = [
+            '4155551234'      => '(415) 555-1234',
+            '14155551234'     => '+1 (415) 555-1234',
+            '+1 415-555-1234' => '+1 (415) 555-1234',
+            '+966501234567'   => '+966 501 234 567',
+        ];
+        foreach ($checks as $raw => $expected) {
+            $actual = $repo->format_phone_number((string) $raw);
+            if ($actual !== $expected) {
+                throw new \RuntimeException("Phone format mismatch for '{$raw}': expected '{$expected}', got '{$actual}'.");
+            }
+        }
+
+        // 2. Checkout validation passes WITHOUT SMS checkboxes checked
+        $_REQUEST = [
+            'submit-checkout'        => '1',
+            'phone_number'           => '4155551234',
+            'user_dob'               => '1995-05-15',
+            'mm_age_confirmed'       => '1',
+            'privacy_policy_consent' => '1',
+            'mm_aup_consent'         => '1',
+        ];
+        $_POST = $_REQUEST;
+
+        if ($this->auth->check_privacy_policy_consent(true) !== true) {
+            throw new \RuntimeException("Checkout validation should pass without optional SMS consents checked.");
+        }
+
+        // 4. Saving on checkout formats phone_number and saves checked SMS consents only
+        $_REQUEST['mm_sms_transactional_consent'] = '1';
+        $_POST = $_REQUEST;
+
+        $this->auth->save_privacy_policy_consent_on_checkout(77);
+        if (get_user_meta(77, 'phone_number', true) !== '(415) 555-1234') {
+            throw new \RuntimeException("Expected formatted phone_number in usermeta.");
+        }
+        if (empty(get_user_meta(77, 'mm_sms_transactional_consent', true))) {
+            throw new \RuntimeException("Expected mm_sms_transactional_consent timestamp to be saved.");
+        }
+        if (!empty(get_user_meta(77, 'mm_sms_marketing_consent', true))) {
+            throw new \RuntimeException("Expected mm_sms_marketing_consent to remain empty when unchecked.");
+        }
+
+        $_REQUEST = [];
+        $_POST    = [];
     }
 }
 

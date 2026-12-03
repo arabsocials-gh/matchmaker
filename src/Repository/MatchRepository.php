@@ -64,6 +64,58 @@ class MatchRepository
     // =========================================================================
 
     /**
+     * Format a raw phone number into standard display/storage format.
+     * - 10-digit US/CA: (XXX) XXX-XXXX
+     * - 11-digit starting with 1 (or +1): +1 (XXX) XXX-XXXX
+     * - Other international (+...): +CCC XXX XXX XXXX
+     *
+     * @param string|null $raw
+     * @return string
+     */
+    public function format_phone_number(?string $raw): string
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return '';
+        }
+
+        $has_plus = str_starts_with($raw, '+');
+        $digits   = preg_replace('/\D+/', '', $raw) ?? '';
+        if ($digits === '') {
+            return '';
+        }
+
+        if ($has_plus) {
+            if (str_starts_with($digits, '1') && strlen($digits) >= 11) {
+                $rest = substr($digits, 1, 10);
+                return sprintf('+1 (%s) %s-%s', substr($rest, 0, 3), substr($rest, 3, 3), substr($rest, 6, 4));
+            }
+            $intl = substr($digits, 0, 15);
+            $cc   = substr($intl, 0, 3);
+            $body = substr($intl, 3);
+            if ($body === '') {
+                return '+' . $cc;
+            }
+            $groups = str_split($body, 3);
+            if (count($groups) > 3) {
+                $groups[2] .= implode('', array_slice($groups, 3));
+                $groups     = array_slice($groups, 0, 3);
+            }
+            return '+' . $cc . ' ' . implode(' ', $groups);
+        }
+
+        if (strlen($digits) === 11 && str_starts_with($digits, '1')) {
+            return sprintf('+1 (%s) %s-%s', substr($digits, 1, 3), substr($digits, 4, 3), substr($digits, 7, 4));
+        }
+
+        if (strlen($digits) === 10) {
+            return sprintf('(%s) %s-%s', substr($digits, 0, 3), substr($digits, 3, 3), substr($digits, 6, 4));
+        }
+
+        return $digits;
+    }
+
+    /**
      * Calculate age in years from a birth date string.
      *
      * @param string|null $birth_date Date string in Y-m-d format.

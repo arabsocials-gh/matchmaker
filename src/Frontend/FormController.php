@@ -112,6 +112,16 @@ class FormController {
             true // load in footer
         );
 
+        $mask_file = dirname(__DIR__, 2) . '/assets/js/phone-mask.js';
+        $mask_ver  = $base_ver . '.' . (file_exists($mask_file) ? (string) filemtime($mask_file) : '0');
+        wp_enqueue_script(
+            'mm-phone-mask',
+            $plugin_url . 'assets/js/phone-mask.js',
+            [],
+            $mask_ver,
+            true
+        );
+
         // Pass AJAX URL and hierarchy URL to JS
         wp_localize_script('mm-form-script', 'mmfData', [
             'ajaxUrl'      => admin_url('admin-ajax.php'),
@@ -707,7 +717,7 @@ class FormController {
             'user_dob'            => $birth_date,
             'birth_date'          => $birth_date,
             'is_parent_applying'  => $is_parent_applying,
-            'phone_number'        => sanitize_text_field((string) ($f['phone_number'] ?? '')),
+            'phone_number'        => $repo->format_phone_number(sanitize_text_field((string) ($f['phone_number'] ?? ''))),
             'user_citizenship'    => sanitize_text_field((string) ($f['user_citizenship'] ?? '')),
             'user_social_links'   => sanitize_textarea_field((string) ($f['user_social_links'] ?? '')),
             'user_marital_status' => sanitize_text_field((string) ($f['user_marital_status'] ?? '')),
