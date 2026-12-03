@@ -972,12 +972,18 @@ class AuthController
                     var userDob = document.getElementById('user_dob');
                     var phoneInput = document.getElementById('mm_phone_number');
                     [userDob, phoneInput].forEach(function(el) {
-                        if (el && confirmEmail && confirmEmail.className) {
-                            var classes = confirmEmail.className.split(/\s+/);
-                            for (var i = 0; i < classes.length; i++) {
-                                var cls = classes[i].trim();
-                                if (cls && !el.classList.contains(cls)) {
-                                    el.classList.add(cls);
+                        if (el) {
+                            if (confirmEmail) {
+                                if (confirmEmail.className) {
+                                    var classes = confirmEmail.className.split(/\s+/);
+                                    for (var i = 0; i < classes.length; i++) {
+                                        var cls = classes[i].trim();
+                                        if (cls) {
+                                            if (!el.classList.contains(cls)) {
+                                                el.classList.add(cls);
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -988,12 +994,18 @@ class AuthController
                     var dobLabel = wrapper.querySelector('label[for="user_dob"]');
                     var phoneLabel = wrapper.querySelector('label[for="mm_phone_number"]');
                     [dobLabel, phoneLabel].forEach(function(lbl) {
-                        if (lbl && confirmLabel && confirmLabel.className) {
-                            var lClasses = confirmLabel.className.split(/\s+/);
-                            for (var j = 0; j < lClasses.length; j++) {
-                                var lCls = lClasses[j].trim();
-                                if (lCls && !lbl.classList.contains(lCls)) {
-                                    lbl.classList.add(lCls);
+                        if (lbl) {
+                            if (confirmLabel) {
+                                if (confirmLabel.className) {
+                                    var lClasses = confirmLabel.className.split(/\s+/);
+                                    for (var j = 0; j < lClasses.length; j++) {
+                                        var lCls = lClasses[j].trim();
+                                        if (lCls) {
+                                            if (!lbl.classList.contains(lCls)) {
+                                                lbl.classList.add(lCls);
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
