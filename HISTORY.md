@@ -3814,3 +3814,23 @@ This document maintains a chronological, step-by-step history of all features, a
   - `tests/Unit/AuthAndRedirectsTest.php`: Added unit assertions for phone formatting, checkout markup, optional SMS validation, and usermeta persistence.
 - **Verification**:
   - Executed `tests/run_tests.php` — **all 298 unit and integration tests passed (0 failures, 0 errors)**.
+
+---
+
+## 2026-12-04 — Task 174: Twilio SMS Gateway Module, Public API & 4-Tab Admin Sub-Menu
+
+- **Objective**:
+  1. Add a standalone Twilio SMS Gateway module with AES-256-CBC encrypted credentials in DB and masked UI inputs.
+  2. Expose public API functions (`mm_is_sms_configured()`, `mm_send_sms()`, `mm_send_bulk_sms()`) with Action Scheduler batch queueing for bulk messaging.
+  3. Add `wp_matchmaker_sms_logs` table, StatusCallback webhook support, failure notification alerts, configurable SMS templates (auto match approval, manual, bulk), and a dedicated **Matchmaking → SMS / Twilio** sub-menu with 4 tabs (separate `<form>` per tab).
+- **Implemented**:
+  - `src/Core/DBMigrator.php`: Bumped DB schema to `2.16.0` and added `wp_matchmaker_sms_logs`.
+  - `src/Repository/MatchRepository.php`: Added `insert_sms_log()`, `update_sms_log()`, `update_sms_log_by_sid()`, `get_sms_logs()`, `count_sms_logs()`, and `get_sms_stats()`.
+  - `src/Service/TwilioSmsService.php`: Implemented AES-256-CBC encryption/masking, E.164 normalization, Twilio REST API client (`wp_remote_post()`), Action Scheduler bulk batching (`mm_process_sms_batch`), StatusCallback webhook, throttled admin failure email alerts + `FileLoggerService` (`sms` channel), and `mm_match_approved` automatic SMS listener.
+  - `src/Service/NotificationService.php`: Added `do_action('mm_match_approved', $match_id, $match)` at the end of `send_approval_emails()`.
+  - `src/functions.php`: Added global public API functions `mm_is_sms_configured()`, `mm_send_sms()`, `mm_send_bulk_sms()`.
+  - `src/Admin/AdminPortal.php`, `src/View/admin/sms/sms-settings.php`, `src/View/admin/settings/settings.php`: Registered `matchmaking-sms` submenu, Role Access Matrix `sms` permission, 4-tab Admin UI with separate forms per tab, and POST handlers.
+  - `matchmaker.php`: Bootstrapped `TwilioSmsService::instance()` and bumped `MM_VERSION` to `2.19.0`.
+  - `tests/bootstrap.php`, `tests/DBMigratorTest.php`, `tests/Unit/TwilioSmsTest.php`, `tests/run_tests.php`: Added HTTP mocks and 5 unit tests.
+- **Verification**:
+  - Executed `tests/run_tests.php` — **all 303 unit and integration tests passed (0 failures, 0 errors)**.

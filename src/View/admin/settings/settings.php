@@ -1219,7 +1219,7 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                                 <th rowspan="2" style="vertical-align: middle; width: 180px; font-weight: 700; border-right: 2px solid #e2e8f0; font-size: 13px;">
                                     <?php esc_html_e('User Role', 'matchmaker'); ?>
                                 </th>
-                                <th colspan="6" style="text-align: center; background: #fff7ed; color: #9a3412; font-weight: 700; border-right: 2px solid #e2e8f0; border-bottom: 1px solid #fed7aa;">
+                                <th colspan="7" style="text-align: center; background: #fff7ed; color: #9a3412; font-weight: 700; border-right: 2px solid #e2e8f0; border-bottom: 1px solid #fed7aa;">
                                     ❤️ <?php esc_html_e('Matchmaker Sections', 'matchmaker'); ?>
                                 </th>
                                 <th colspan="2" style="text-align: center; background: #eff6ff; color: #1e40af; font-weight: 700; border-right: 2px solid #e2e8f0; border-bottom: 1px solid #bfdbfe;">
@@ -1234,6 +1234,7 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Pool', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Matches', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Waiting List', 'matchmaker'); ?></th>
+                                <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('SMS', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Settings', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600;"><?php esc_html_e('Logs', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600; border-right: 2px solid #e2e8f0;"><?php esc_html_e('Analytics', 'matchmaker'); ?></th>
@@ -1267,6 +1268,9 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                                     </td>
                                     <td style="text-align: center; vertical-align: middle;">
                                         <input type="checkbox" name="mm_role_access[<?php echo esc_attr($role_key); ?>][waiting_list]" value="1" <?php checked(!empty($r_perms['waiting_list']), true); ?>>
+                                    </td>
+                                    <td style="text-align: center; vertical-align: middle;">
+                                        <input type="checkbox" name="mm_role_access[<?php echo esc_attr($role_key); ?>][sms]" value="1" <?php checked(!empty($r_perms['sms']), true); ?>>
                                     </td>
                                     <td style="text-align: center; vertical-align: middle;">
                                         <input type="checkbox" name="mm_role_access[<?php echo esc_attr($role_key); ?>][settings]" value="1" <?php checked(!empty($r_perms['settings']), true); ?>>

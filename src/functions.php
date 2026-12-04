@@ -65,3 +65,49 @@ if (!function_exists('mm_enqueue_user_matching_job')) {
         }
     }
 }
+
+// =============================================================================
+// Public Twilio SMS Gateway API Functions
+// =============================================================================
+
+if (!function_exists('mm_is_sms_configured')) {
+    /**
+     * Check whether the Twilio SMS gateway is enabled and has credentials configured.
+     *
+     * @return bool
+     */
+    function mm_is_sms_configured(): bool
+    {
+        return \Matchmaker\Service\TwilioSmsService::instance()->is_configured();
+    }
+}
+
+if (!function_exists('mm_send_sms')) {
+    /**
+     * Public API: Send a single SMS via Twilio.
+     *
+     * @param string               $to      Recipient phone number (auto-normalized to E.164).
+     * @param string               $message SMS text (supports {first_name}, {name}, etc. when vars/user_id passed).
+     * @param array<string, mixed> $args    Optional: user_id, message_type, campaign_id, vars, async.
+     * @return array{success: bool, sid: ?string, log_id: ?int, error: ?string}
+     */
+    function mm_send_sms(string $to, string $message, array $args = []): array
+    {
+        return \Matchmaker\Service\TwilioSmsService::instance()->send($to, $message, $args);
+    }
+}
+
+if (!function_exists('mm_send_bulk_sms')) {
+    /**
+     * Public API: Queue bulk SMS messages via Action Scheduler.
+     *
+     * @param array<int, mixed>    $recipients Phone strings, WP user IDs, or ['to' => ..., 'user_id' => ..., 'vars' => ...].
+     * @param string               $message    SMS text / template.
+     * @param array<string, mixed> $args       Optional: message_type.
+     * @return array<string, mixed>
+     */
+    function mm_send_bulk_sms(array $recipients, string $message, array $args = []): array
+    {
+        return \Matchmaker\Service\TwilioSmsService::instance()->queue_bulk($recipients, $message, $args);
+    }
+}

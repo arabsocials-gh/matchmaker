@@ -40,7 +40,7 @@ class DBMigrator {
         global $wpdb;
 
         $option_name = 'mm_matchmaking_db_v2_version';
-        $new_version = '2.15.0';
+        $new_version = '2.16.0';
         $installed_version = (string) get_option($option_name, '0.0.0');
         
         // Handle legacy versioning correctly without blocking upgrades
@@ -65,6 +65,7 @@ class DBMigrator {
         $logs_table          = $wpdb->prefix . 'matchmaker_logs';
         $event_clicks_table  = $wpdb->prefix . 'matchmaker_event_clicks';
         $waiting_list_table  = $wpdb->prefix . 'matchmaker_waiting_list';
+        $sms_logs_table      = $wpdb->prefix . 'matchmaker_sms_logs';
 
         $sql_pool = "CREATE TABLE {$pool_table} (
             user_id bigint(20) unsigned NOT NULL,
@@ -211,12 +212,36 @@ class DBMigrator {
             KEY idx_created_at (created_at)
         ) {$charset_collate};";
 
+        $sql_sms_logs = "CREATE TABLE {$sms_logs_table} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            campaign_id varchar(64) DEFAULT NULL,
+            user_id bigint(20) unsigned DEFAULT NULL,
+            to_number varchar(32) NOT NULL,
+            from_number varchar(32) NOT NULL DEFAULT '',
+            message_type varchar(32) NOT NULL DEFAULT 'custom',
+            body text NOT NULL,
+            twilio_sid varchar(64) DEFAULT NULL,
+            status enum('queued','sent','delivered','failed') NOT NULL DEFAULT 'queued',
+            error_code varchar(32) DEFAULT NULL,
+            error_message text DEFAULT NULL,
+            created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            KEY idx_campaign (campaign_id),
+            KEY idx_user (user_id),
+            KEY idx_status (status),
+            KEY idx_type (message_type),
+            KEY idx_twilio_sid (twilio_sid),
+            KEY idx_created_at (created_at)
+        ) {$charset_collate};";
+
         dbDelta($sql_pool);
         dbDelta($sql_matches);
         dbDelta($sql_notifications);
         dbDelta($sql_logs);
         dbDelta($sql_event_clicks);
         dbDelta($sql_waiting_list);
+        dbDelta($sql_sms_logs);
 
         // Direct schema patch: dbDelta does NOT modify existing ENUM definitions or always drop columns
         $wpdb->query(

@@ -330,6 +330,8 @@ class NotificationService {
             $user_b->user_email,
             $mail_b_sent ? 'success' : 'error'
         );
+
+        do_action('mm_match_approved', $match_id, $match);
     }
 
     /**
@@ -437,6 +439,8 @@ class NotificationService {
             $user_b->user_email,
             $mail_b_sent ? 'success' : 'error'
         );
+
+        do_action('mm_match_approved', $match_id, $match);
     }
 
     /**

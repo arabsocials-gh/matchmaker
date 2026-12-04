@@ -3763,4 +3763,207 @@ class MatchRepository
 
         return $deleted !== false && $deleted > 0;
     }
+
+    // =========================================================================
+    // SMS LOGS CRUD
+    // =========================================================================
+
+    /**
+     * Insert a new outbound SMS log record.
+     *
+     * @param array<string, mixed> $data
+     * @return int|false Inserted row ID or false on failure.
+     */
+    public function insert_sms_log(array $data): int|false
+    {
+        global $wpdb;
+        $table = $wpdb->prefix . 'matchmaker_sms_logs';
+        $now   = gmdate('Y-m-d H:i:s');
+
+        $inserted = $wpdb->insert(
+            $table,
+            [
+                'campaign_id'   => !empty($data['campaign_id']) ? (string) $data['campaign_id'] : null,
+                'user_id'       => !empty($data['user_id']) ? (int) $data['user_id'] : null,
+                'to_number'     => (string) ($data['to_number'] ?? ''),
+                'from_number'   => (string) ($data['from_number'] ?? ''),
+                'message_type'  => (string) ($data['message_type'] ?? 'custom'),
+                'body'          => (string) ($data['body'] ?? ''),
+                'twilio_sid'    => !empty($data['twilio_sid']) ? (string) $data['twilio_sid'] : null,
+                'status'        => in_array(($data['status'] ?? 'queued'), ['queued', 'sent', 'delivered', 'failed'], true) ? (string) $data['status'] : 'queued',
+                'error_code'    => !empty($data['error_code']) ? (string) $data['error_code'] : null,
+                'error_message' => !empty($data['error_message']) ? (string) $data['error_message'] : null,
+                'created_at'    => $now,
+                'updated_at'    => $now,
+            ]
+        );
+
+        return $inserted !== false ? (int) $wpdb->insert_id : false;
+    }
+
+    /**
+     * Update an SMS log row by ID.
+     *
+     * @param int                  $log_id
+     * @param array<string, mixed> $data
+     * @return bool
+     */
+    public function update_sms_log(int $log_id, array $data): bool
+    {
+        if ($log_id <= 0 || empty($data)) {
+            return false;
+        }
+        global $wpdb;
+        $table              = $wpdb->prefix . 'matchmaker_sms_logs';
+        $data['updated_at'] = gmdate('Y-m-d H:i:s');
+        $updated            = $wpdb->update($table, $data, ['id' => $log_id]);
+
+        return $updated !== false;
+    }
+
+    /**
+     * Update SMS log delivery status by Twilio Message SID (for StatusCallback webhook).
+     *
+     * @param string      $sid
+     * @param string      $status
+     * @param string|null $error_code
+     * @param string|null $error_message
+     * @return bool
+     */
+    public function update_sms_log_by_sid(string $sid, string $status, ?string $error_code = null, ?string $error_message = null): bool
+    {
+        $sid = trim($sid);
+        if ($sid === '' || !in_array($status, ['queued', 'sent', 'delivered', 'failed'], true)) {
+            return false;
+        }
+
+        global $wpdb;
+        $table = $wpdb->prefix . 'matchmaker_sms_logs';
+        $data  = [
+            'status'     => $status,
+            'updated_at' => gmdate('Y-m-d H:i:s'),
+        ];
+        if ($error_code !== null) {
+            $data['error_code'] = $error_code;
+        }
+        if ($error_message !== null) {
+            $data['error_message'] = $error_message;
+        }
+
+        $updated = $wpdb->update($table, $data, ['twilio_sid' => $sid]);
+        return $updated !== false;
+    }
+
+    /**
+     * Build shared WHERE clause + params for SMS log queries.
+     *
+     * @param array<string, mixed> $args
+     * @return array{where: string, params: array<int, mixed>}
+     */
+    private function build_sms_logs_where(array $args): array
+    {
+        global $wpdb;
+        $clauses = ['1=1'];
+        $params  = [];
+
+        $status = (string) ($args['status'] ?? '');
+        if (in_array($status, ['queued', 'sent', 'delivered', 'failed'], true)) {
+            $clauses[] = 's.status = %s';
+            $params[]  = $status;
+        }
+
+        $msg_type = trim((string) ($args['message_type'] ?? ''));
+        if ($msg_type !== '') {
+            $clauses[] = 's.message_type = %s';
+            $params[]  = $msg_type;
+        }
+
+        $search = trim((string) ($args['search'] ?? ''));
+        if ($search !== '') {
+            $like      = '%' . $wpdb->esc_like($search) . '%';
+            $clauses[] = '(s.to_number LIKE %s OR s.body LIKE %s OR s.twilio_sid LIKE %s OR s.error_message LIKE %s)';
+            $params[]  = $like;
+            $params[]  = $like;
+            $params[]  = $like;
+            $params[]  = $like;
+        }
+
+        return [
+            'where'  => implode(' AND ', $clauses),
+            'params' => $params,
+        ];
+    }
+
+    /**
+     * Fetch filtered SMS log rows.
+     *
+     * @param array<string, mixed> $args
+     * @return array<int, array<string, mixed>>
+     */
+    public function get_sms_logs(array $args = []): array
+    {
+        global $wpdb;
+        $table  = $wpdb->prefix . 'matchmaker_sms_logs';
+        $built  = $this->build_sms_logs_where($args);
+        $params = $built['params'];
+
+        $limit  = max(1, (int) ($args['limit'] ?? 30));
+        $offset = max(0, (int) ($args['offset'] ?? 0));
+
+        $sql      = "SELECT s.* FROM {$table} s WHERE {$built['where']} ORDER BY s.created_at DESC, s.id DESC LIMIT %d OFFSET %d";
+        $params[] = $limit;
+        $params[] = $offset;
+
+        $rows = $wpdb->get_results($wpdb->prepare($sql, $params), ARRAY_A);
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
+     * Count SMS log rows matching filter criteria.
+     *
+     * @param array<string, mixed> $args
+     * @return int
+     */
+    public function count_sms_logs(array $args = []): int
+    {
+        global $wpdb;
+        $table = $wpdb->prefix . 'matchmaker_sms_logs';
+        $built = $this->build_sms_logs_where($args);
+        $sql   = "SELECT COUNT(*) FROM {$table} s WHERE {$built['where']}";
+
+        if (!empty($built['params'])) {
+            $sql = $wpdb->prepare($sql, $built['params']);
+        }
+
+        return (int) $wpdb->get_var($sql);
+    }
+
+    /**
+     * Get SMS delivery summary statistics.
+     *
+     * @return array<string, int>
+     */
+    public function get_sms_stats(): array
+    {
+        global $wpdb;
+        $table = $wpdb->prefix . 'matchmaker_sms_logs';
+        $row   = $wpdb->get_row(
+            "SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent,
+                SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS delivered,
+                SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued,
+                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed
+             FROM {$table}",
+            ARRAY_A
+        );
+
+        return [
+            'total'     => (int) ($row['total'] ?? 0),
+            'sent'      => (int) ($row['sent'] ?? 0),
+            'delivered' => (int) ($row['delivered'] ?? 0),
+            'queued'    => (int) ($row['queued'] ?? 0),
+            'failed'    => (int) ($row['failed'] ?? 0),
+        ];
+    }
 }

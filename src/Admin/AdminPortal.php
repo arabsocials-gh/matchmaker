@@ -189,6 +189,7 @@ class AdminPortal
                 'pool'         => 1,
                 'matches'      => 1,
                 'waiting_list' => 1,
+                'sms'          => 1,
                 'settings'     => 1,
                 'logs'         => 1,
                 'event_clicks' => 1,
@@ -247,7 +248,7 @@ class AdminPortal
             } else {
                 // Fallbacks if role is not configured in matrix
                 if ($role === 'matchmaker_admin' || user_can($user, 'manage_matchmaker')) {
-                    if (in_array($item, ['pool', 'matches', 'waiting_list', 'settings', 'logs', 'event_clicks'], true)) {
+                    if (in_array($item, ['pool', 'matches', 'waiting_list', 'sms', 'settings', 'logs', 'event_clicks'], true)) {
                         return true;
                     }
                 }
@@ -304,6 +305,7 @@ class AdminPortal
         $can_pool         = $this->is_item_allowed_for_user('pool', $user);
         $can_matches      = $this->is_item_allowed_for_user('matches', $user);
         $can_waiting_list = $this->is_item_allowed_for_user('waiting_list', $user);
+        $can_sms          = $this->is_item_allowed_for_user('sms', $user);
         $can_settings     = $this->is_item_allowed_for_user('settings', $user);
         $can_logs         = $this->is_item_allowed_for_user('logs', $user);
         $can_event_clicks = $this->is_item_allowed_for_user('event_clicks', $user);
@@ -323,6 +325,9 @@ class AdminPortal
         }
         if (!$can_waiting_list && function_exists('remove_submenu_page')) {
             remove_submenu_page('matchmaking-pool', 'matchmaking-waiting-list');
+        }
+        if (!$can_sms && function_exists('remove_submenu_page')) {
+            remove_submenu_page('matchmaking-pool', 'matchmaking-sms');
         }
         if (!$can_settings && function_exists('remove_submenu_page')) {
             remove_submenu_page('matchmaking-pool', 'matchmaking-settings');
@@ -562,6 +567,11 @@ class AdminPortal
             $is_allowed = true;
         }
 
+        // 2c. SMS / Twilio
+        if ($page === 'matchmaking-sms' && $this->is_item_allowed_for_user('sms', $user)) {
+            $is_allowed = true;
+        }
+
         // 3. Settings
         if ($page === 'matchmaking-settings' && $this->is_item_allowed_for_user('settings', $user)) {
             $is_allowed = true;
@@ -771,6 +781,15 @@ class AdminPortal
 
         add_submenu_page(
             'matchmaking-pool',
+            __('SMS / Twilio', 'matchmaker'),
+            __('SMS / Twilio', 'matchmaker'),
+            'manage_matchmaker',
+            'matchmaking-sms',
+            [$this, 'render_sms_page']
+        );
+
+        add_submenu_page(
+            'matchmaking-pool',
             __('Settings', 'matchmaker'),
             __('Settings', 'matchmaker'),
             'manage_matchmaker',
@@ -816,7 +835,7 @@ class AdminPortal
     public function handle_admin_actions(): void
     {
         $page = sanitize_text_field(wp_unslash($_GET['page'] ?? ''));
-        if (!in_array($page, ['matchmaking-pool', 'matchmaking-matches', 'matchmaking-settings', 'matchmaking-logs', 'matchmaking-event-clicks'], true)) {
+        if (!in_array($page, ['matchmaking-pool', 'matchmaking-matches', 'matchmaking-waiting-list', 'matchmaking-sms', 'matchmaking-settings', 'matchmaking-logs', 'matchmaking-event-clicks'], true)) {
             return;
         }
 
@@ -825,6 +844,81 @@ class AdminPortal
         }
 
         $repo = MatchRepository::instance();
+
+        // 0. SMS / Twilio Separate Tab Form Actions
+        if ($page === 'matchmaking-sms' && isset($_POST['mm_sms_action'])) {
+            $sms_action = sanitize_key((string) $_POST['mm_sms_action']);
+            $sms_svc    = \Matchmaker\Service\TwilioSmsService::instance();
+
+            if ($sms_action === 'save_credentials') {
+                check_admin_referer('mm_sms_credentials_nonce');
+                $sms_svc->save_credentials([
+                    'mm_sms_enabled'         => !empty($_POST['mm_sms_enabled']),
+                    'account_sid'            => wp_unslash((string) ($_POST['mm_twilio_account_sid'] ?? '')),
+                    'auth_token'             => wp_unslash((string) ($_POST['mm_twilio_auth_token'] ?? '')),
+                    'from_number'            => wp_unslash((string) ($_POST['mm_twilio_from_number'] ?? '')),
+                    'messaging_service_sid'  => wp_unslash((string) ($_POST['mm_twilio_messaging_service_sid'] ?? '')),
+                    'failure_alerts_enabled' => !empty($_POST['mm_sms_failure_alerts_enabled']),
+                    'failure_alert_email'    => wp_unslash((string) ($_POST['mm_sms_failure_alert_email'] ?? '')),
+                ]);
+                add_settings_error('mm_admin_notices', 'sms_creds_saved', __('Twilio credentials encrypted and saved.', 'matchmaker'), 'success');
+                return;
+            }
+
+            if ($sms_action === 'send_test_sms') {
+                check_admin_referer('mm_sms_test_nonce');
+                $test_to   = sanitize_text_field(wp_unslash((string) ($_POST['mm_sms_test_to'] ?? '')));
+                $test_body = sanitize_textarea_field(wp_unslash((string) ($_POST['mm_sms_test_body'] ?? '')));
+                $res       = $sms_svc->send($test_to, $test_body, ['message_type' => 'test']);
+                if (!empty($res['success'])) {
+                    add_settings_error('mm_admin_notices', 'sms_test_ok', sprintf(__('Test SMS sent! Twilio SID: %s', 'matchmaker'), (string) $res['sid']), 'success');
+                } else {
+                    add_settings_error('mm_admin_notices', 'sms_test_fail', sprintf(__('Test SMS failed: %s', 'matchmaker'), (string) ($res['error'] ?? 'Unknown error')), 'error');
+                }
+                return;
+            }
+
+            if ($sms_action === 'save_templates') {
+                check_admin_referer('mm_sms_templates_nonce');
+                update_option('mm_sms_auto_match_approval_enabled', !empty($_POST['mm_sms_auto_match_approval_enabled']) ? 1 : 0);
+                update_option('mm_sms_match_approval_template', sanitize_textarea_field(wp_unslash((string) ($_POST['mm_sms_match_approval_template'] ?? ''))));
+                update_option('mm_sms_manual_template', sanitize_textarea_field(wp_unslash((string) ($_POST['mm_sms_manual_template'] ?? ''))));
+                update_option('mm_sms_bulk_template', sanitize_textarea_field(wp_unslash((string) ($_POST['mm_sms_bulk_template'] ?? ''))));
+                update_option('mm_sms_default_country_code', sanitize_text_field(wp_unslash((string) ($_POST['mm_sms_default_country_code'] ?? '+1'))));
+                update_option('mm_sms_batch_size', max(1, (int) ($_POST['mm_sms_batch_size'] ?? 20)));
+                update_option('mm_sms_batch_delay', max(0, (int) ($_POST['mm_sms_batch_delay'] ?? 20)));
+                add_settings_error('mm_admin_notices', 'sms_tpl_saved', __('SMS templates & gateway settings saved.', 'matchmaker'), 'success');
+                return;
+            }
+
+            if ($sms_action === 'send_bulk_sms') {
+                check_admin_referer('mm_sms_bulk_nonce');
+                $mode      = sanitize_key((string) ($_POST['mm_sms_target_mode'] ?? 'custom'));
+                $body      = sanitize_textarea_field(wp_unslash((string) ($_POST['mm_sms_bulk_body'] ?? '')));
+                $recipients = [];
+
+                if ($mode === 'custom') {
+                    $raw = (string) wp_unslash($_POST['mm_sms_custom_phones'] ?? '');
+                    $recipients = array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $raw) ?: []));
+                } else {
+                    $bulk_svc = \Matchmaker\Service\BulkEmailService::instance();
+                    $args     = ['mode' => 'criteria'];
+                    if (in_array($mode, ['monthly', 'free'], true)) {
+                        $args['user_type'] = $mode;
+                    }
+                    $recipients = $bulk_svc->resolve_recipients($args);
+                }
+
+                $res = $sms_svc->queue_bulk($recipients, $body, ['message_type' => 'bulk']);
+                add_settings_error(
+                    'mm_admin_notices',
+                    !empty($res['success']) ? 'sms_bulk_ok' : 'sms_bulk_err',
+                    (string) ($res['message'] ?? ''),
+                    !empty($res['success']) ? 'success' : 'error'
+                );
+                return;
+            }
+        }
 
         // 1. Reset Test Data POST Action
         if (isset($_POST['mm_reset_test_data'])) {
@@ -2717,5 +2811,59 @@ class AdminPortal
         } else {
             wp_send_json_error(['message' => __('Could not delete waiting list entry.', 'matchmaker')]);
         }
+    }
+
+    /**
+     * Render SMS / Twilio Gateway Sub-Menu Page (4 Tabs with separate forms).
+     *
+     * @return void
+     */
+    public function render_sms_page(): void
+    {
+        if (!current_user_can('manage_matchmaker')) {
+            wp_die(__('Unauthorized access.', 'matchmaker'));
+        }
+
+        $repo    = MatchRepository::instance();
+        $sms_svc = \Matchmaker\Service\TwilioSmsService::instance();
+
+        $active_tab = sanitize_key((string) ($_GET['tab'] ?? 'credentials'));
+        if (!in_array($active_tab, ['credentials', 'templates', 'bulk', 'logs'], true)) {
+            $active_tab = 'credentials';
+        }
+
+        $sms_enabled            = $sms_svc->is_enabled();
+        $is_configured          = $sms_svc->is_configured();
+        $masked_creds           = $sms_svc->get_masked_credentials();
+        $failure_alerts_enabled = (bool) get_option('mm_sms_failure_alerts_enabled', 1);
+        $failure_alert_email    = (string) get_option('mm_sms_failure_alert_email', '');
+        $auto_match_approval    = (bool) get_option('mm_sms_auto_match_approval_enabled', 0);
+        $tpl_match_approval     = $sms_svc->get_match_approval_template();
+        $tpl_manual             = $sms_svc->get_manual_template();
+        $tpl_bulk               = $sms_svc->get_bulk_template();
+        $default_country_code   = (string) get_option('mm_sms_default_country_code', '+1');
+        $batch_size             = max(1, (int) get_option('mm_sms_batch_size', 20));
+        $batch_delay            = max(0, (int) get_option('mm_sms_batch_delay', 20));
+        $status_callback_url    = $sms_svc->get_status_callback_url();
+
+        $filter_status = sanitize_key((string) ($_GET['sms_status'] ?? ''));
+        $filter_type   = sanitize_key((string) ($_GET['sms_type'] ?? ''));
+        $search_query  = sanitize_text_field(wp_unslash((string) ($_GET['s'] ?? '')));
+        $per_page      = 30;
+        $current_page  = max(1, (int) ($_GET['paged'] ?? 1));
+        $log_args      = [
+            'status'       => $filter_status,
+            'message_type' => $filter_type,
+            'search'       => $search_query,
+            'limit'        => $per_page,
+            'offset'       => ($current_page - 1) * $per_page,
+        ];
+
+        $sms_stats   = $repo->get_sms_stats();
+        $sms_logs    = $active_tab === 'logs' ? $repo->get_sms_logs($log_args) : [];
+        $total_logs  = $active_tab === 'logs' ? $repo->count_sms_logs($log_args) : 0;
+        $total_pages = max(1, (int) ceil($total_logs / $per_page));
+
+        require dirname(__DIR__) . '/View/admin/sms/sms-settings.php';
     }
 }

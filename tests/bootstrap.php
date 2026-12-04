@@ -1535,3 +1535,22 @@ spl_autoload_register(static function (string $class): void {
 if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
     require_once __DIR__ . '/../vendor/autoload.php';
 }
+
+if (!function_exists('wp_remote_post')) {
+    function wp_remote_post($url, $args = []) {
+        $GLOBALS['__mm_last_http_request'] = ['url' => $url, 'args' => $args];
+        return $GLOBALS['__mm_mock_http_response'] ?? ['response' => ['code' => 201], 'body' => '{}'];
+    }
+}
+
+if (!function_exists('wp_remote_retrieve_response_code')) {
+    function wp_remote_retrieve_response_code($response) {
+        return is_array($response) ? (int) ($response['response']['code'] ?? 0) : 0;
+    }
+}
+
+if (!function_exists('wp_remote_retrieve_body')) {
+    function wp_remote_retrieve_body($response) {
+        return is_array($response) ? (string) ($response['body'] ?? '') : '';
+    }
+}
