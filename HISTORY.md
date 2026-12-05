@@ -3843,3 +3843,12 @@ This document maintains a chronological, step-by-step history of all features, a
 - **Implemented**: Corrected the undefined repository variable in `src/Frontend/FormController.php` and added a successful submission and phone-number persistence regression test in `tests/Unit/FormWizardAndShortcodesTest.php`.
 - **Verification**: The regression test reproduced the fatal error before the fix and passed afterward. The full suite passed 303 of 304 tests; the unrelated existing Twilio masking test fails independently because its expected suffix does not match its fixture.
 - **Limitation**: The public page exposes an HTTPS AJAX URL; the reported `file:///` warning could not be reproduced or attributed without an authenticated production submission.
+
+---
+
+## 2026-12-05 — Featured Profiles Role Access
+
+- **Objective**: Add Featured Profiles to the Add-on Menus role access matrix.
+- **Implemented**: Updated `src/View/admin/settings/settings.php` and `src/Admin/AdminPortal.php` to save the permission and control the Featured Profiles menu and admin screens. Matrix saves now retain the existing Waiting List and SMS selections. Updated `context/admin_portal.md`.
+- **Verification**: Added grant/removal, menu, screen and save regression tests in `tests/Unit/AdminWorkflowTest.php`, with supporting WordPress stubs in `tests/bootstrap.php`. Full suite: 305/306 passed; the pre-existing unrelated Twilio masking fixture assertion still fails.
+- **Limitation**: WordPress post-type capabilities are not granted by the matrix and must already be configured for the selected roles.

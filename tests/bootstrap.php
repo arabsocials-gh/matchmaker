@@ -454,6 +454,9 @@ function wp_send_json_error($data = null, $status_code = null, $options = 0): vo
 
 function wp_safe_redirect(string $location, int $status = 302, string $x_redirect_by = 'WordPress'): bool {
     $GLOBALS['__mm_last_redirect'] = $location;
+    if (!empty($GLOBALS['__mm_throw_on_redirect'])) {
+        throw new \RuntimeException('wp_safe_redirect');
+    }
     return true;
 }
 
@@ -624,6 +627,11 @@ function get_post($post_id = null) {
         return $GLOBALS['post'];
     }
     return $GLOBALS['post'] ?? new WP_Post($pid ?: 1);
+}
+
+function get_post_type($post = null) {
+    $post = get_post($post);
+    return $post ? $post->post_type : false;
 }
 
 function wp_enqueue_style(...$args) { return true; }

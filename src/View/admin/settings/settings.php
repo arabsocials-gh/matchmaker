@@ -1192,6 +1192,7 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                 <h2>🔐 <?php esc_html_e('Role-Based Menu & Screen Access Permissions', 'matchmaker'); ?></h2>
                 <p class="description" style="margin-bottom: 20px;">
                     <?php esc_html_e('Configure which WordPress admin menus and Matchmaker sections are accessible for each non-administrator user role. Administrators always have full, unrestricted backend access.', 'matchmaker'); ?>
+                    <?php esc_html_e('Featured Profiles also requires the role to have the post type’s WordPress editing capabilities.', 'matchmaker'); ?>
                 </p>
 
                 <input type="hidden" name="mm_role_access_submitted" value="1">
@@ -1222,7 +1223,7 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                                 <th colspan="7" style="text-align: center; background: #fff7ed; color: #9a3412; font-weight: 700; border-right: 2px solid #e2e8f0; border-bottom: 1px solid #fed7aa;">
                                     ❤️ <?php esc_html_e('Matchmaker Sections', 'matchmaker'); ?>
                                 </th>
-                                <th colspan="2" style="text-align: center; background: #eff6ff; color: #1e40af; font-weight: 700; border-right: 2px solid #e2e8f0; border-bottom: 1px solid #bfdbfe;">
+                                <th colspan="3" style="text-align: center; background: #eff6ff; color: #1e40af; font-weight: 700; border-right: 2px solid #e2e8f0; border-bottom: 1px solid #bfdbfe;">
                                     🔌 <?php esc_html_e('Add-on Menus', 'matchmaker'); ?>
                                 </th>
                                 <th colspan="4" style="text-align: center; background: #f1f5f9; color: #334155; font-weight: 700; border-bottom: 1px solid #cbd5e1;">
@@ -1240,7 +1241,8 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                                 <th style="text-align: center; background: #fffaf5; font-weight: 600; border-right: 2px solid #e2e8f0;"><?php esc_html_e('Analytics', 'matchmaker'); ?></th>
                                 <!-- Add-on -->
                                 <th style="text-align: center; background: #f8faff; font-weight: 600;"><?php esc_html_e('Events', 'matchmaker'); ?></th>
-                                <th style="text-align: center; background: #f8faff; font-weight: 600; border-right: 2px solid #e2e8f0;"><?php esc_html_e('Forminator', 'matchmaker'); ?></th>
+                                <th style="text-align: center; background: #f8faff; font-weight: 600;"><?php esc_html_e('Forminator', 'matchmaker'); ?></th>
+                                <th style="text-align: center; background: #f8faff; font-weight: 600; border-right: 2px solid #e2e8f0;"><?php esc_html_e('Featured Profiles', 'matchmaker'); ?></th>
                                 <!-- Core -->
                                 <th style="text-align: center; background: #f8fafc; font-weight: 600;"><?php esc_html_e('Posts', 'matchmaker'); ?></th>
                                 <th style="text-align: center; background: #f8fafc; font-weight: 600;"><?php esc_html_e('Pages', 'matchmaker'); ?></th>
@@ -1286,8 +1288,11 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                                     <td style="text-align: center; vertical-align: middle;">
                                         <input type="checkbox" name="mm_role_access[<?php echo esc_attr($role_key); ?>][events]" value="1" <?php checked(!empty($r_perms['events']), true); ?>>
                                     </td>
-                                    <td style="text-align: center; vertical-align: middle; border-right: 2px solid #e2e8f0;">
+                                    <td style="text-align: center; vertical-align: middle;">
                                         <input type="checkbox" name="mm_role_access[<?php echo esc_attr($role_key); ?>][forminator]" value="1" <?php checked(!empty($r_perms['forminator']), true); ?>>
+                                    </td>
+                                    <td style="text-align: center; vertical-align: middle; border-right: 2px solid #e2e8f0;">
+                                        <input type="checkbox" name="mm_role_access[<?php echo esc_attr($role_key); ?>][featured_profiles]" value="1" <?php checked(!empty($r_perms['featured_profiles']), true); ?>>
                                     </td>
 
                                     <!-- WordPress Core -->

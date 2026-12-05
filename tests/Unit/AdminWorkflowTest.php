@@ -82,6 +82,86 @@ class AdminWorkflowTest
         }
     }
 
+    public function test_featured_profile_role_permission_saves_and_can_be_removed(): void
+    {
+        $previous_errors = $GLOBALS['__mm_settings_errors'] ?? [];
+        $GLOBALS['__mm_users'][1] = new \FakeWP_User(1, 'Admin', 'admin@example.com');
+        $GLOBALS['__mm_users'][1]->roles = ['administrator'];
+        $GLOBALS['__mm_current_user_id'] = 1;
+        $_GET['page'] = 'matchmaking-settings';
+        $_POST = [
+            'mm_save_settings' => '1',
+            'mm_role_access_submitted' => '1',
+            'mm_role_access' => ['matchmaker_admin' => ['featured_profiles' => '1', 'waiting_list' => '1', 'sms' => '1']],
+        ];
+
+        try {
+            $this->admin->handle_admin_actions();
+            $matrix = $this->admin->get_role_access_matrix();
+            if (($matrix['matchmaker_admin']['featured_profiles'] ?? 0) !== 1
+                || ($matrix['matchmaker_admin']['waiting_list'] ?? 0) !== 1
+                || ($matrix['matchmaker_admin']['sms'] ?? 0) !== 1) {
+                throw new \RuntimeException('Expected selected role permissions to be saved.');
+            }
+
+            unset($_POST['mm_role_access']['matchmaker_admin']['featured_profiles']);
+            $this->admin->handle_admin_actions();
+            $matrix = $this->admin->get_role_access_matrix();
+            if (($matrix['matchmaker_admin']['featured_profiles'] ?? 1) !== 0) {
+                throw new \RuntimeException('Expected unchecked Featured Profiles permission to be removed.');
+            }
+        } finally {
+            $GLOBALS['__mm_settings_errors'] = $previous_errors;
+            unset($_GET['page'], $GLOBALS['__mm_current_user_id']);
+            $_POST = [];
+        }
+    }
+
+    public function test_featured_profile_role_permission_controls_menu_and_screens(): void
+    {
+        $user = new \FakeWP_User(802, 'Staff', 'staff@example.com');
+        $user->roles = ['matchmaker_admin'];
+        $GLOBALS['__mm_users'][802] = $user;
+        $GLOBALS['__mm_current_user_id'] = 802;
+        $GLOBALS['__mm_throw_on_redirect'] = true;
+        $slug = 'edit.php?post_type=featured-profile';
+        $post = new \WP_Post(900);
+        $post->post_type = 'featured-profile';
+        $GLOBALS['__mm_posts'][900] = $post;
+
+        try {
+            foreach ([1, 0] as $allowed) {
+                update_option('mm_role_access_matrix', ['matchmaker_admin' => ['featured_profiles' => $allowed, 'posts' => 1]]);
+                $GLOBALS['menu'] = [['Featured Profiles', 'edit_posts', $slug, '', 'menu-top']];
+                $GLOBALS['admin_removed_menus'] = [];
+                $this->admin->restrict_admin_menus_for_matchmaker_admin();
+                if ((!empty($GLOBALS['admin_removed_menus'][$slug])) === (bool) $allowed) {
+                    throw new \RuntimeException('Featured Profiles menu visibility did not match the permission.');
+                }
+
+                foreach ([['edit.php', ['post_type' => 'featured-profile']], ['post-new.php', ['post_type' => 'featured-profile']], ['post.php', ['post' => 900]]] as [$screen, $query]) {
+                    $GLOBALS['pagenow'] = $screen;
+                    $_GET = $query;
+                    $redirected = false;
+                    try {
+                        $this->admin->enforce_matchmaker_admin_screen_restrictions();
+                    } catch (\RuntimeException $e) {
+                        if ($e->getMessage() !== 'wp_safe_redirect') {
+                            throw $e;
+                        }
+                        $redirected = true;
+                    }
+                    if ($redirected === (bool) $allowed) {
+                        throw new \RuntimeException('Featured Profiles screen access did not match the permission: ' . $screen);
+                    }
+                }
+            }
+        } finally {
+            unset($GLOBALS['menu'], $GLOBALS['pagenow'], $GLOBALS['__mm_current_user_id'], $GLOBALS['__mm_throw_on_redirect'], $GLOBALS['__mm_posts'][900]);
+            $_GET = [];
+        }
+    }
+
     public function test_search_matches_query_generation(): void
     {
         global $wpdb;

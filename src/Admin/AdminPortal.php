@@ -219,7 +219,7 @@ class AdminPortal
     /**
      * Checks if a specific feature or menu item is allowed for a user based on role matrix.
      *
-     * @param string        $item Matrix item key ('pool', 'matches', 'settings', 'logs', 'event_clicks', 'events', 'forminator', 'posts', 'pages', 'users', 'tools').
+     * @param string        $item Matrix item key ('pool', 'matches', 'settings', 'logs', 'event_clicks', 'events', 'forminator', 'featured_profiles', 'posts', 'pages', 'users', 'tools').
      * @param \WP_User|null $user
      * @return bool
      */
@@ -311,6 +311,7 @@ class AdminPortal
         $can_event_clicks = $this->is_item_allowed_for_user('event_clicks', $user);
         $can_events       = $this->is_item_allowed_for_user('events', $user);
         $can_forminator   = $this->is_item_allowed_for_user('forminator', $user);
+        $can_featured_profiles = $this->is_item_allowed_for_user('featured_profiles', $user);
         $can_posts        = $this->is_item_allowed_for_user('posts', $user);
         $can_pages        = $this->is_item_allowed_for_user('pages', $user);
         $can_users        = $this->is_item_allowed_for_user('users', $user);
@@ -349,6 +350,9 @@ class AdminPortal
         }
         if (!$can_forminator) {
             remove_menu_page('forminator');
+        }
+        if (!$can_featured_profiles) {
+            remove_menu_page('edit.php?post_type=featured-profile');
         }
         if (!$can_posts) {
             remove_menu_page('edit.php');
@@ -418,6 +422,9 @@ class AdminPortal
             }
             if ($can_forminator) {
                 $allowed_slugs[] = 'forminator';
+            }
+            if ($can_featured_profiles) {
+                $allowed_slugs[] = 'edit.php?post_type=featured-profile';
             }
             if ($can_posts) {
                 $allowed_slugs[] = 'edit.php';
@@ -610,6 +617,19 @@ class AdminPortal
             }
         }
 
+        if ($this->is_item_allowed_for_user('featured_profiles', $user)) {
+            if (in_array($pagenow, ['edit.php', 'post-new.php'], true) && $post_type === 'featured-profile') {
+                $is_allowed = true;
+            } elseif ($pagenow === 'post.php') {
+                $post_id = isset($_GET['post']) ? (int) $_GET['post'] : (isset($_POST['post_ID']) ? (int) $_POST['post_ID'] : 0);
+                if ($post_id > 0 && function_exists('get_post_type') && get_post_type($post_id) === 'featured-profile') {
+                    $is_allowed = true;
+                } elseif ($post_id === 0 && $post_type === 'featured-profile') {
+                    $is_allowed = true;
+                }
+            }
+        }
+
         // 8. Posts
         if ($this->is_item_allowed_for_user('posts', $user)) {
             if (in_array($pagenow, ['edit.php', 'post-new.php', 'edit-tags.php', 'term.php', 'post.php'], true) && ($post_type === '' || $post_type === 'post')) {
@@ -654,6 +674,8 @@ class AdminPortal
                 wp_safe_redirect(admin_url('edit.php?post_type=' . $cpt_slug));
             } elseif ($this->is_item_allowed_for_user('forminator', $user)) {
                 wp_safe_redirect(admin_url('admin.php?page=forminator'));
+            } elseif ($this->is_item_allowed_for_user('featured_profiles', $user)) {
+                wp_safe_redirect(admin_url('edit.php?post_type=featured-profile'));
             } elseif ($this->is_item_allowed_for_user('posts', $user)) {
                 wp_safe_redirect(admin_url('edit.php'));
             } elseif ($this->is_item_allowed_for_user('event_clicks', $user)) {
@@ -1143,8 +1165,8 @@ class AdminPortal
                 $raw_access  = isset($_POST['mm_role_access']) && is_array($_POST['mm_role_access']) ? $_POST['mm_role_access'] : [];
                 $matrix      = [];
                 $valid_items = [
-                    'pool', 'matches', 'settings', 'logs', 'event_clicks',
-                    'events', 'forminator',
+                    'pool', 'matches', 'waiting_list', 'sms', 'settings', 'logs', 'event_clicks',
+                    'events', 'forminator', 'featured_profiles',
                     'posts', 'pages', 'users', 'tools'
                 ];
                 $all_roles   = function_exists('get_editable_roles') ? get_editable_roles() : [];
