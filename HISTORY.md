@@ -6,6 +6,15 @@ This document maintains a chronological, step-by-step history of all features, a
 
 ## Chronological Task & Feature Log
 
+### Task 164: Allow Additional Matches After Mutual Acceptance
+- **Objective**: Allow manual and automatic matching for members with mutual matches, while retaining quota and approval checks.
+- **Implemented**:
+  - `src/Admin/AdminPortal.php`, `src/Core/MatchingEngine.php`, and `src/View/admin/pool/user-single.php`: Removed mutual-match restrictions from manual and automated matching and kept the admin matching controls available.
+  - `src/Repository/MatchRepository.php` and `src/Service/MatchService.php`: Archive active mutual matches for both members when a new match is approved, preserve archived status and contact access, and reject responses to archived matches. Approval and archiving use a database transaction.
+  - `src/View/frontend/portal/steps/step-5-contact.php` and `context/`: Updated affected member messaging and feature documentation.
+  - `tests/Unit/AdminWorkflowTest.php`, `ManualMatchmakerTest.php`, `MatchingEngineTest.php`, `PortalAndEventsTest.php`, and `QuotaAndExpiryTest.php`: Covered matching with existing mutual matches, archival, history, quotas, and failure handling.
+- **Verification**: Full automated suite passed (312/312); changed PHP files passed syntax checks. The archive SQL and rollback behavior were also checked using an in-memory SQLite database. Live MySQL and production behavior were not tested.
+
 ### Task 163: Featured Profile Approval Flow, Admin Feature Action, & Dynamic Role Access Settings (v2.17.0)
 - **Objective**:
   1. **Featured Profile Approval Flow**:

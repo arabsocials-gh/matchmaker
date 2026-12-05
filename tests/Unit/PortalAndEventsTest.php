@@ -257,7 +257,7 @@ final class PortalAndEventsTest extends TestCase
         $this->assertStringContainsString('Pause Subscription', $html);
         $this->assertStringContainsString('Back to Profile Dashboard', $html);
         $this->assertStringContainsString('Direct Contact Information', $html);
-        $this->assertStringContainsString('You will get a new match next month.', $html);
+        $this->assertStringContainsString('Your matchmaker may share another match when available.', $html);
         $this->assertStringContainsString('href="https://instagram.com/fatima_dxb"', $html);
         $this->assertStringContainsString('target="_blank"', $html);
         $this->assertStringContainsString('rel="noopener noreferrer"', $html);

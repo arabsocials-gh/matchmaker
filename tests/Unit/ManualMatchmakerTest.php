@@ -346,6 +346,22 @@ class ManualMatchmakerTest
         }
 
         // 3. Test direct match creation handler
+        foreach ([10, 50] as $user_id) {
+            $start = time() - DAY_IN_SECONDS;
+            update_user_meta($user_id, 'mm_subscription_cycle_start', $start);
+            update_user_meta($user_id, 'mm_subscription_cycle_end', $start + 30 * DAY_IN_SECONDS);
+            $cycle = $this->repo->get_user_subscription_cycle($user_id);
+            $mutual_sql = $wpdb->prepare(
+                "SELECT COUNT(*) FROM wp_matches
+                 WHERE (user_one_id = %d OR user_two_id = %d)
+                   AND (
+                       status = 'matched'
+                       OR (status = 'archived' AND COALESCE(NULLIF(updated_at, '0000-00-00 00:00:00'), NULLIF(approved_at, '0000-00-00 00:00:00'), created_at) >= %s)
+                   )",
+                $user_id, $user_id, $cycle['start_date']
+            );
+            $wpdb->mock_vars[$mutual_sql] = 1;
+        }
         $_POST = [
             'nonce'          => wp_create_nonce('mm_admin_nonce'),
             'target_user_id' => 10,

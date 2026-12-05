@@ -1432,7 +1432,7 @@ class MatchRepository
         if ($row) {
             $u1_r = strtolower(trim((string) ($row['user_one_response'] ?? '')));
             $u2_r = strtolower(trim((string) ($row['user_two_response'] ?? '')));
-            if (in_array($u1_r, ['accepted', 'accept'], true) && in_array($u2_r, ['accepted', 'accept'], true) && ($row['status'] ?? '') !== 'matched') {
+            if (in_array($u1_r, ['accepted', 'accept'], true) && in_array($u2_r, ['accepted', 'accept'], true) && !in_array(($row['status'] ?? ''), ['matched', 'archived'], true)) {
                 $wpdb->update(
                     $table,
                     [
@@ -1541,7 +1541,7 @@ class MatchRepository
             $their_response = strtolower(trim((string) ($is_user_one ? ($row['user_two_response'] ?? 'pending') : ($row['user_one_response'] ?? 'pending'))));
 
             // Self-heal: If both users have accepted, ensure row status is 'matched' and contact_revealed is 1
-            if (in_array($my_response, ['accepted', 'accept'], true) && in_array($their_response, ['accepted', 'accept'], true)) {
+            if (($row['status'] ?? '') !== 'archived' && in_array($my_response, ['accepted', 'accept'], true) && in_array($their_response, ['accepted', 'accept'], true)) {
                 if ($row['status'] !== 'matched' || empty($row['contact_revealed'])) {
                     $wpdb->update(
                         $table,
@@ -1826,7 +1826,7 @@ class MatchRepository
             foreach ($rows as &$r) {
                 $u1_r = strtolower(trim((string) ($r['user_one_response'] ?? '')));
                 $u2_r = strtolower(trim((string) ($r['user_two_response'] ?? '')));
-                if (in_array($u1_r, ['accepted', 'accept'], true) && in_array($u2_r, ['accepted', 'accept'], true)) {
+                if (($r['status'] ?? '') !== 'archived' && in_array($u1_r, ['accepted', 'accept'], true) && in_array($u2_r, ['accepted', 'accept'], true)) {
                     if (($r['status'] ?? '') !== 'matched' || empty($r['contact_revealed'])) {
                         $wpdb->update(
                             $table,
@@ -1940,7 +1940,7 @@ class MatchRepository
             foreach ($results as &$r) {
                 $u1_r = strtolower(trim((string) ($r['user_one_response'] ?? '')));
                 $u2_r = strtolower(trim((string) ($r['user_two_response'] ?? '')));
-                if (in_array($u1_r, ['accepted', 'accept'], true) && in_array($u2_r, ['accepted', 'accept'], true)) {
+                if (($r['status'] ?? '') !== 'archived' && in_array($u1_r, ['accepted', 'accept'], true) && in_array($u2_r, ['accepted', 'accept'], true)) {
                     if (($r['status'] ?? '') !== 'matched' || empty($r['contact_revealed'])) {
                         $wpdb->update(
                             $matches_table,
@@ -2134,6 +2134,10 @@ class MatchRepository
             return ['success' => false, 'message' => 'Unauthorized.'];
         }
 
+        if (($match['status'] ?? '') === 'archived') {
+            return ['success' => false, 'message' => __('This match has been archived and can no longer be changed.', 'matchmaker')];
+        }
+
         $is_user_one    = ((int) $match['user_one_id'] === $user_id);
         $norm_action    = strtolower(trim($action));
         $is_accepting   = in_array($norm_action, ['accept', 'accepted'], true);
@@ -2159,7 +2163,10 @@ class MatchRepository
             $is_mutual                       = true;
         }
 
-        $wpdb->update($table, $update_data, ['id' => $match_id]);
+        $updated = $wpdb->update($table, $update_data, ['id' => $match_id, 'status' => (string) ($match['status'] ?? '')]);
+        if ($updated !== 1) {
+            return ['success' => false, 'message' => __('The match could not be updated. Please refresh and try again.', 'matchmaker')];
+        }
 
         if ($is_declining) {
             \Matchmaker\Service\NotificationService::instance()->send_match_expired_admin_email($match_id, 'declined_by_user', $user_id, $rejection_reason);
@@ -2419,6 +2426,10 @@ class MatchRepository
             return ['success' => false, 'message' => __('Match record not found.', 'matchmaker')];
         }
 
+        if (($match['status'] ?? '') !== 'pending_review') {
+            return ['success' => false, 'message' => __('Only matches pending review can be approved.', 'matchmaker')];
+        }
+
         $u1_id = (int) $match['user_one_id'];
         $u2_id = (int) $match['user_two_id'];
 
@@ -2467,6 +2478,10 @@ class MatchRepository
             }
         }
 
+        if ($wpdb->query('START TRANSACTION') === false) {
+            return ['success' => false, 'message' => __('Could not start the match approval transaction.', 'matchmaker')];
+        }
+
         $updated = $wpdb->update(
             $table,
             [
@@ -2474,13 +2489,43 @@ class MatchRepository
                 'approved_by' => $admin_id,
                 'approved_at' => current_time('mysql'),
             ],
-            ['id' => $match_id],
+            ['id' => $match_id, 'status' => 'pending_review'],
             ['%s', '%d', '%s'],
-            ['%d']
+            ['%d', '%s']
         );
 
-        if ($updated === false) {
-            return ['success' => false, 'message' => __('Database error. Please try again.', 'matchmaker')];
+        $archived = $updated !== 1 ? false : $wpdb->query($wpdb->prepare(
+            "UPDATE {$table}
+             SET status = 'archived', contact_revealed = 1, updated_at = %s
+             WHERE status = 'matched'
+               AND (user_one_id IN (%d, %d) OR user_two_id IN (%d, %d))",
+            current_time('mysql'),
+            $u1_id,
+            $u2_id,
+            $u1_id,
+            $u2_id
+        ));
+
+        if ($updated !== 1 || $archived === false) {
+            $rolled_back = $wpdb->query('ROLLBACK');
+            \Matchmaker\Service\FileLoggerService::error(
+                'Failed to approve match #' . $match_id . ' or archive its previous mutual matches.',
+                ['match_id' => $match_id, 'rollback_succeeded' => $rolled_back !== false],
+                'repository'
+            );
+            return ['success' => false, 'message' => $rolled_back === false
+                ? __('Match approval failed and rollback could not be confirmed. Check the match records.', 'matchmaker')
+                : __('Match approval failed while updating or archiving matches. Please try again.', 'matchmaker')];
+        }
+
+        if ($wpdb->query('COMMIT') === false) {
+            $wpdb->query('ROLLBACK');
+            \Matchmaker\Service\FileLoggerService::error(
+                'Could not confirm commit for match approval #' . $match_id . '.',
+                ['match_id' => $match_id],
+                'repository'
+            );
+            return ['success' => false, 'message' => __('Match approval could not be confirmed. Check the match records before retrying.', 'matchmaker')];
         }
 
         // Increment quota for each member on a paid/monthly tier (skips free and event members)

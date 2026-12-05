@@ -335,6 +335,18 @@ final class MatchingEngineTest extends TestCase
         $wpdb->mock_rows[$user_pool_sql] = $user_data;
 
         $engine = MatchingEngine::instance();
+        $matches_table = $wpdb->prefix . 'matches';
+        $cycle = \Matchmaker\Repository\MatchRepository::instance()->get_user_subscription_cycle($user_id);
+        $mutual_sql = $wpdb->prepare(
+            "SELECT COUNT(*) FROM {$matches_table}
+                 WHERE (user_one_id = %d OR user_two_id = %d)
+                   AND (
+                       status = 'matched'
+                       OR (status = 'archived' AND COALESCE(NULLIF(updated_at, '0000-00-00 00:00:00'), NULLIF(approved_at, '0000-00-00 00:00:00'), created_at) >= %s)
+                   )",
+            $user_id, $user_id, $cycle['start_date']
+        );
+        $wpdb->mock_vars[$mutual_sql] = 1;
         $user_age = (int) (new \DateTime())->diff(new \DateTime($user_data['birth_date']))->y;
 
         // Query candidates through reflection to get the exact prepared SQL key
@@ -344,10 +356,10 @@ final class MatchingEngineTest extends TestCase
         $method->invoke($engine, $user_data, $user_age);
 
         $cand_sql = end($wpdb->queries);
+        $this->assertStringNotContainsString("m2.status = 'matched'", $cand_sql);
         $wpdb->mock_results[$cand_sql] = [$candidate_data];
 
         // Also mock pair uniqueness check
-        $matches_table = $wpdb->prefix . 'matches';
         $u1 = min($user_id, $candidate_id);
         $u2 = max($user_id, $candidate_id);
         $exists_sql = $wpdb->prepare("SELECT id FROM {$matches_table} WHERE user_one_id = %d AND user_two_id = %d LIMIT 1", $u1, $u2);

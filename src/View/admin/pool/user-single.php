@@ -98,16 +98,15 @@ $user_photos_attr = !empty($user_photos) ? esc_attr(implode(',', $user_photos)) 
                 ⭐ <?php esc_html_e('Feature', 'matchmaker'); ?>
             </a>
         <?php endif; ?>
-        <?php if (!$has_mutual) : ?>
-            <a href="<?php echo esc_url($manual_url); ?>" class="button button-secondary" style="margin-right:8px;">
-                + <?php esc_html_e('Manual Matchmaker', 'matchmaker'); ?>
-            </a>
-            <a href="<?php echo esc_url($trigger_url); ?>" class="button button-primary">
-                ⚡ <?php esc_html_e('Run Auto-Match Scoring', 'matchmaker'); ?>
-            </a>
-        <?php else : ?>
+        <a href="<?php echo esc_url($manual_url); ?>" class="button button-secondary" style="margin-right:8px;">
+            + <?php esc_html_e('Manual Matchmaker', 'matchmaker'); ?>
+        </a>
+        <a href="<?php echo esc_url($trigger_url); ?>" class="button button-primary">
+            ⚡ <?php esc_html_e('Run Auto-Match Scoring', 'matchmaker'); ?>
+        </a>
+        <?php if ($has_mutual) : ?>
             <span style="color:#2e7d32; font-weight:bold; font-size:13px; background:#e8f5e9; padding:6px 12px; border-radius:4px;">
-                ★ <?php esc_html_e('Mutually Matched This Month', 'matchmaker'); ?>
+                ★ <?php esc_html_e('Mutually Matched', 'matchmaker'); ?>
             </span>
         <?php endif; ?>
     </div>
@@ -137,7 +136,7 @@ $user_photos_attr = !empty($user_photos) ? esc_attr(implode(',', $user_photos)) 
 
 <?php if ($has_mutual) : ?>
     <div class="notice notice-info inline" style="margin-bottom:20px;">
-        <p><strong>★ <?php esc_html_e('Notice:', 'matchmaker'); ?></strong> <?php esc_html_e('This candidate has a mutually accepted match for the current calendar month. Additional automated and manual matching runs are paused.', 'matchmaker'); ?></p>
+        <p><strong>★ <?php esc_html_e('Notice:', 'matchmaker'); ?></strong> <?php esc_html_e('This candidate has a mutual match. Approving a new match will move any active mutual matches to history.', 'matchmaker'); ?></p>
     </div>
 <?php endif; ?>
 

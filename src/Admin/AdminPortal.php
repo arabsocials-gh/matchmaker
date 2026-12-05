@@ -1321,11 +1321,6 @@ class AdminPortal
             $u2 = (int) ($_GET['u2'] ?? 0);
 
             if ($u1 > 0 && $u2 > 0 && $u1 !== $u2) {
-                if ($repo->has_mutual_match_this_month($u1) || $repo->has_mutual_match_this_month($u2)) {
-                    add_settings_error('mm_admin_notices', 'mutual_exists', __('Cannot create match: one or both users already have a mutually accepted match this month.', 'matchmaker'), 'error');
-                    return;
-                }
-
                 $pool1 = $repo->get_user_pool($u1);
                 $pool2 = $repo->get_user_pool($u2);
                 $score = ($pool1 && $pool2)
@@ -1367,11 +1362,6 @@ class AdminPortal
 
         // --- TRIGGER AUTO-MATCH SCORING ---
         if (($action === 'run_matching' || $action === 'trigger_match') && $user_id > 0 && wp_verify_nonce($nonce, 'mm_run_matching_' . $user_id)) {
-            if ($repo->has_mutual_match_this_month($user_id)) {
-                add_settings_error('mm_admin_notices', 'mutual_exists', sprintf(__('User #%d already has a mutually accepted match this month. Matching skipped.', 'matchmaker'), $user_id), 'error');
-                return;
-            }
-
             \Matchmaker\Service\FileLoggerService::info(
                 'Admin #' . get_current_user_id() . ' manually triggered matching job for user #' . $user_id . '.',
                 ['admin_id' => get_current_user_id(), 'user_id' => $user_id],
@@ -2662,10 +2652,6 @@ class AdminPortal
 
         if (!$target_pool || !$candidate_pool) {
             wp_send_json_error(['message' => __('Both candidates must be present in the matchmaking pool.', 'matchmaker')]);
-        }
-
-        if ($repo->has_mutual_match_this_month($target_id) || $repo->has_mutual_match_this_month($candidate_id)) {
-            wp_send_json_error(['message' => __('Cannot create match: one or both users already have a mutually accepted match this month.', 'matchmaker')]);
         }
 
         $score    = MatchService::instance()->compute_flexible_score($target_pool, $candidate_pool);

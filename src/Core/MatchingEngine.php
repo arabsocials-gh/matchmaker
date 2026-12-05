@@ -287,26 +287,6 @@ class MatchingEngine {
             return;
         }
 
-        // 3. Mutual match gate — if user already has an active mutual match in the current subscription cycle, skip generating more matches.
-        if (\Matchmaker\Repository\MatchRepository::instance()->has_mutual_match_this_cycle($user_id)) {
-            if (class_exists(FileLoggerService::class)) {
-                FileLoggerService::info('Match engine: skipping user #' . $user_id . ' — already has an active mutual match in the current subscription cycle.', ['user_id' => $user_id, 'trigger' => $trigger], 'match_engine');
-            }
-            error_log("[Matchmaker] Skipping user #{$user_id} — user already has an active mutual match in the current subscription cycle.");
-            \Matchmaker\Repository\MatchRepository::instance()->log_event(
-                'match_engine',
-                'matching_skipped',
-                sprintf(__('Matching Skipped for User #%d: Already mutually matched this cycle', 'matchmaker'), $user_id),
-                __('User already has an active mutual match in the current subscription billing cycle.', 'matchmaker'),
-                ['user_id' => $user_id, 'trigger' => $trigger],
-                null,
-                $user_id,
-                null,
-                'info'
-            );
-            return;
-        }
-
         // 4. Compute user's current age safely.
         $user_age = 28;
         if (!empty($user['birth_date']) && $user['birth_date'] !== '0000-00-00') {
@@ -560,15 +540,6 @@ class MatchingEngine {
         )";
         $args[] = $user_id;
         $args[] = $user_id;
-
-        // 9. Exclude candidates who already have a mutually accepted match this month
-        $where[] = "NOT EXISTS (
-            SELECT 1 FROM {$matches_table} m2
-            WHERE (m2.user_one_id = c.user_id OR m2.user_two_id = c.user_id)
-              AND m2.status = 'matched'
-              AND m2.updated_at >= %s
-        )";
-        $args[] = gmdate('Y-m-01 00:00:00');
 
         $where_sql = implode("\n               AND ", $where);
         $query = "SELECT c.*

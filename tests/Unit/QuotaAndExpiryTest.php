@@ -417,7 +417,147 @@ final class QuotaAndExpiryTest extends TestCase
         $this->assertEquals(1, $stats['received_this_term']);
         $this->assertEquals(1, $stats['total_accepted']);
     }
+
+    public function test_approval_archives_mutual_matches_for_both_members_and_keeps_history(): void
+    {
+        $original_db = $GLOBALS['wpdb'];
+        $original_matches = $GLOBALS['__mm_matches'] ?? [];
+        $GLOBALS['wpdb'] = new ApprovalArchiveFakewpdb();
+        $GLOBALS['__mm_matches'] = [
+            1 => ['id' => 1, 'user_one_id' => 10, 'user_two_id' => 20, 'status' => 'pending_review', 'user_one_response' => 'pending', 'user_two_response' => 'pending', 'score' => 0, 'contact_revealed' => 0],
+            2 => ['id' => 2, 'user_one_id' => 10, 'user_two_id' => 30, 'status' => 'matched', 'user_one_response' => 'accepted', 'user_two_response' => 'accepted', 'score' => 0, 'contact_revealed' => 1, 'updated_at' => current_time('mysql')],
+            3 => ['id' => 3, 'user_one_id' => 40, 'user_two_id' => 20, 'status' => 'matched', 'user_one_response' => 'accepted', 'user_two_response' => 'accepted', 'score' => 0, 'contact_revealed' => 1],
+            4 => ['id' => 4, 'user_one_id' => 50, 'user_two_id' => 60, 'status' => 'matched', 'user_one_response' => 'accepted', 'user_two_response' => 'accepted', 'score' => 0, 'contact_revealed' => 1],
+        ];
+        foreach ([10, 20] as $user_id) {
+            $GLOBALS['wpdb']->mock_rows["SELECT * FROM wp_matchmaking_pool WHERE user_id = {$user_id}"] = ['user_id' => $user_id, 'user_type' => 'monthly'];
+            update_user_meta($user_id, 'cycle_matches_count', 1);
+            update_user_meta($user_id, 'mm_subscription_cycle_start', time() - DAY_IN_SECONDS);
+            update_user_meta($user_id, 'mm_subscription_cycle_end', time() + DAY_IN_SECONDS);
+        }
+
+        try {
+            $repo = MatchRepository::instance();
+            $result = $repo->approve_match(1, 99);
+            $this->assertTrue($result['success']);
+            $this->assertEquals('approved', $GLOBALS['__mm_matches'][1]['status']);
+            $this->assertEquals('archived', $GLOBALS['__mm_matches'][2]['status']);
+            $this->assertEquals('archived', $GLOBALS['__mm_matches'][3]['status']);
+            $this->assertEquals('matched', $GLOBALS['__mm_matches'][4]['status']);
+            $this->assertEquals(1, $GLOBALS['__mm_matches'][2]['contact_revealed']);
+            $this->assertEquals(2, (int) get_user_meta(10, 'cycle_matches_count', true));
+            $this->assertEquals(2, (int) get_user_meta(20, 'cycle_matches_count', true));
+
+            $this->assertEquals('archived', $repo->find_match_by_id(2)['status']);
+            $repo->find_all_matches_for_user(10);
+            $repo->search_matches([]);
+            $repo->find_approved_matches_for_user(10, 2);
+            $this->assertEquals('archived', $GLOBALS['__mm_matches'][2]['status']);
+            update_user_meta(10, 'phone_number', '111');
+            update_user_meta(30, 'phone_number', '333');
+            $GLOBALS['wpdb']->mock_results["WHERE (user_one_id = 10 OR user_two_id = 10) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired')"] = [$GLOBALS['__mm_matches'][2]];
+            $GLOBALS['wpdb']->mock_results["WHERE (user_one_id = 30 OR user_two_id = 30) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired')"] = [$GLOBALS['__mm_matches'][2]];
+            $this->assertEquals('333', $repo->find_match_history_for_user(10)[0]['phone_number']);
+            $this->assertEquals('111', $repo->find_match_history_for_user(30)[0]['phone_number']);
+            $response = MatchService::instance()->handle_match_response(2, 30, 'decline');
+            $this->assertFalse($response['success']);
+            $this->assertEquals('archived', $GLOBALS['__mm_matches'][2]['status']);
+        } finally {
+            $GLOBALS['wpdb'] = $original_db;
+            $GLOBALS['__mm_matches'] = $original_matches;
+        }
+    }
+
+    public function test_failed_archiving_rolls_back_approval_without_notifications(): void
+    {
+        $original_db = $GLOBALS['wpdb'];
+        $original_matches = $GLOBALS['__mm_matches'] ?? [];
+        $wpdb = new ApprovalArchiveFakewpdb();
+        $wpdb->fail_archive = true;
+        $wpdb->mock_results['SELECT id FROM wp_matches'] = [];
+        $GLOBALS['wpdb'] = $wpdb;
+        $GLOBALS['__mm_matches'] = [
+            1 => ['id' => 1, 'user_one_id' => 10, 'user_two_id' => 20, 'status' => 'pending_review'],
+            2 => ['id' => 2, 'user_one_id' => 10, 'user_two_id' => 30, 'status' => 'matched'],
+        ];
+
+        try {
+            $result = MatchService::instance()->process_admin_approve(1, 99);
+            $this->assertFalse($result['success']);
+            $this->assertEquals('pending_review', $GLOBALS['__mm_matches'][1]['status']);
+            $this->assertEquals('matched', $GLOBALS['__mm_matches'][2]['status']);
+            $this->assertStringNotContainsString('INSERT INTO wp_matchmaker_notifications', implode("\n", $wpdb->queries));
+        } finally {
+            $GLOBALS['wpdb'] = $original_db;
+            $GLOBALS['__mm_matches'] = $original_matches;
+        }
+    }
+
+    public function test_quota_block_does_not_archive_mutual_matches(): void
+    {
+        $original_db = $GLOBALS['wpdb'];
+        $original_matches = $GLOBALS['__mm_matches'] ?? [];
+        $wpdb = new ApprovalArchiveFakewpdb();
+        $GLOBALS['wpdb'] = $wpdb;
+        $GLOBALS['__mm_matches'] = [
+            1 => ['id' => 1, 'user_one_id' => 10, 'user_two_id' => 20, 'status' => 'pending_review'],
+            2 => ['id' => 2, 'user_one_id' => 10, 'user_two_id' => 30, 'status' => 'matched'],
+        ];
+        $wpdb->mock_rows['SELECT * FROM wp_matchmaking_pool WHERE user_id = 10'] = ['user_id' => 10, 'user_type' => 'monthly'];
+        update_option('mm_max_cycle_matches', 1);
+        update_user_meta(10, 'cycle_matches_count', 1);
+        update_user_meta(10, 'mm_subscription_cycle_start', time() - DAY_IN_SECONDS);
+        update_user_meta(10, 'mm_subscription_cycle_end', time() + DAY_IN_SECONDS);
+
+        try {
+            $result = MatchRepository::instance()->approve_match(1, 99);
+            $this->assertFalse($result['success']);
+            $this->assertEquals('pending_review', $GLOBALS['__mm_matches'][1]['status']);
+            $this->assertEquals('matched', $GLOBALS['__mm_matches'][2]['status']);
+            $this->assertStringNotContainsString('START TRANSACTION', implode("\n", $wpdb->queries));
+        } finally {
+            $GLOBALS['wpdb'] = $original_db;
+            $GLOBALS['__mm_matches'] = $original_matches;
+        }
+    }
 }
 
+class ApprovalArchiveFakewpdb extends \Fakewpdb
+{
+    public bool $fail_archive = false;
+    private array $snapshot = [];
 
+    public function get_row(string $query, $output = OBJECT): ?array
+    {
+        if (preg_match('/^SELECT \\* FROM wp_matches WHERE id = (\\d+)$/', $query, $matches)) {
+            $this->queries[] = $query;
+            return $GLOBALS['__mm_matches'][(int) $matches[1]] ?? null;
+        }
+        return parent::get_row($query, $output);
+    }
 
+    public function query(string $query): bool
+    {
+        $this->queries[] = $query;
+        if ($query === 'START TRANSACTION') {
+            $this->snapshot = $GLOBALS['__mm_matches'];
+        } elseif ($query === 'ROLLBACK') {
+            $GLOBALS['__mm_matches'] = $this->snapshot;
+        } elseif (str_contains($query, "SET status = 'archived'")) {
+            if ($this->fail_archive) {
+                return false;
+            }
+            if (!preg_match('/user_one_id IN \\((\\d+), (\\d+)\\) OR user_two_id IN \\(\\1, \\2\\)/', $query, $members)) {
+                return false;
+            }
+            foreach ($GLOBALS['__mm_matches'] as &$match) {
+                if ($match['status'] === 'matched' && (in_array((int) $match['user_one_id'], [(int) $members[1], (int) $members[2]], true) || in_array((int) $match['user_two_id'], [(int) $members[1], (int) $members[2]], true))) {
+                    $match['status'] = 'archived';
+                    $match['contact_revealed'] = 1;
+                }
+            }
+            unset($match);
+        }
+        return true;
+    }
+}

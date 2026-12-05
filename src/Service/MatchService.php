@@ -357,6 +357,9 @@ class MatchService {
         $repo = MatchRepository::instance();
         $norm_action = in_array(strtolower(trim($action)), ['decline', 'declined', 'reject', 'rejected'], true) ? 'decline' : 'accept';
         $result = $repo->update_match_response($match_id, $user_id, $norm_action, $rejection_reason);
+        if (empty($result['success'])) {
+            return $result;
+        }
 
         $match = $repo->find_match_by_id($match_id);
         if ($match) {

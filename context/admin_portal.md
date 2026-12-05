@@ -49,7 +49,7 @@ Top-level admin menu **Matchmaking** (`admin.php?page=matchmaking-pool`):
 ---
 
 ## 2. Match Approval, Cancellation & Quota Enforcement Rules
-- **Approve Action**: Transitions status to `approved`, sets `approved_at` timestamp, increments initiator's `cycle_matches_count` by 1 (for monthly/paid tiers), logs persistent notification and structured log event, and dispatches approval email.
+- **Approve Action**: Transitions status to `approved`, sets `approved_at`, increments the quota for eligible paid members, archives active mutual matches involving either member, and dispatches approval notifications.
 - **Quota Limit Gate**: For paid monthly tiers, if initiator's `cycle_matches_count >= mm_max_cycle_matches` (default: 10), approval is blocked with an admin warning notice.
 - **Unified CTAs Across Tiers (Free, Monthly, Event)**:
   - Matches for Free and Event tiers display the standard `Approve` and `Reject` buttons, allowing admins to deliver matches to basic and event members as desired without quota gating.

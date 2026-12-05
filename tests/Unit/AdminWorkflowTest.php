@@ -938,6 +938,54 @@ class AdminWorkflowTest
         }
     }
 
+    public function test_manual_and_auto_actions_allow_mutually_matched_members(): void
+    {
+        global $wpdb;
+        $original_matches = $GLOBALS['__mm_matches'] ?? [];
+        $GLOBALS['__mm_current_user_id'] = 1;
+        $GLOBALS['__mm_settings_errors'] = [];
+        $GLOBALS['__mm_scheduled_jobs'] = [];
+        $GLOBALS['__mm_matches'] = [];
+
+        foreach ([801, 802] as $user_id) {
+            $start = time() - DAY_IN_SECONDS;
+            update_user_meta($user_id, 'mm_subscription_cycle_start', $start);
+            update_user_meta($user_id, 'mm_subscription_cycle_end', $start + 30 * DAY_IN_SECONDS);
+            $cycle = $this->repo->get_user_subscription_cycle($user_id);
+            $mutual_sql = $wpdb->prepare(
+                "SELECT COUNT(*) FROM wp_matches
+                 WHERE (user_one_id = %d OR user_two_id = %d)
+                   AND (
+                       status = 'matched'
+                       OR (status = 'archived' AND COALESCE(NULLIF(updated_at, '0000-00-00 00:00:00'), NULLIF(approved_at, '0000-00-00 00:00:00'), created_at) >= %s)
+                   )",
+                $user_id, $user_id, $cycle['start_date']
+            );
+            $wpdb->mock_vars[$mutual_sql] = 1;
+        }
+
+        try {
+            $_GET = ['page' => 'matchmaking-pool', 'mm_action' => 'create_manual_match', 'u1' => 801, 'u2' => 802, '_wpnonce' => wp_create_nonce('mm_manual_match')];
+            $this->admin->handle_admin_actions();
+            $errors = get_settings_errors('mm_admin_notices');
+            if (($errors[0]['code'] ?? '') !== 'manual_created') {
+                throw new \RuntimeException('Expected manual match creation for mutually matched members');
+            }
+
+            $GLOBALS['__mm_settings_errors'] = [];
+            $_GET = ['page' => 'matchmaking-pool', 'mm_action' => 'run_matching', 'user_id' => 801, '_wpnonce' => wp_create_nonce('mm_run_matching_801')];
+            $this->admin->handle_admin_actions();
+            $errors = get_settings_errors('mm_admin_notices');
+            if (($errors[0]['code'] ?? '') !== 'job_queued' || empty($GLOBALS['__mm_scheduled_jobs'])) {
+                throw new \RuntimeException('Expected automatic matching to be queued for a mutually matched member');
+            }
+        } finally {
+            $GLOBALS['__mm_matches'] = $original_matches;
+            unset($GLOBALS['__mm_current_user_id']);
+            $_GET = [];
+        }
+    }
+
     public function test_single_user_match_history_renders_all_statuses(): void
     {
         $repo = MatchRepository::instance();
@@ -965,7 +1013,7 @@ class AdminWorkflowTest
         $age = '34';
         $height = "5'10\"";
         $quota_used = 2;
-        $has_mutual = false;
+        $has_mutual = true;
         $back_url = '#';
         $manual_url = '#';
         $trigger_url = '#';
@@ -1009,6 +1057,10 @@ class AdminWorkflowTest
         ob_start();
         include dirname(dirname(__DIR__)) . '/src/View/admin/pool/user-single.php';
         $html = (string) ob_get_clean();
+
+        if (!str_contains($html, 'Manual Matchmaker') || !str_contains($html, 'Run Auto-Match Scoring')) {
+            throw new \RuntimeException('Expected matching actions to remain available for a mutually matched member');
+        }
 
         // Check for total matches recorded
         if (!str_contains($html, '3 Total Matches Recorded')) {

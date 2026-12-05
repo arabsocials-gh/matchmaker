@@ -92,9 +92,9 @@ The SQL query executed in `MatchingEngine::query_candidates()` enforces that **b
    - Candidate B's `modesty` matches Member A's `pref_modesty` (or `'Any'` / `'No Preference'`).
    - Member A's `modesty` matches Candidate B's `pref_modesty` (or `'Any'` / `'No Preference'`).
 
-9. **Existing Pair & Mutual Match Exclusions**:
+9. **Existing Pair Exclusion**:
    - `NOT EXISTS`: Pair does not already exist in `wp_matches` in any status (`user_one_id = min(A, B)`, `user_two_id = max(A, B)`).
-   - `NOT EXISTS`: Candidate does not already have an active `matched` (mutually accepted) record in the current calendar month.
+   - Existing mutual matches do not prevent either member from being considered for a different pair.
 
 ---
 
@@ -133,6 +133,7 @@ For all candidates passing Phase 1 hard gates, `MatchingEngine::compute_flexible
 3. **Billing Quota Protection**:
    - Creating `pending_review` rows **does NOT deduct** the monthly match quota.
    - Quota (`cycle_matches_count`) is only incremented when an **Admin approves** the match in `AdminPortal` or `MatchService::process_admin_approve()`.
+   - On successful approval, active mutual matches involving either member move to history for both previous partners. Existing cycle rollover and renewal archiving remains in place.
 
 ---
 
