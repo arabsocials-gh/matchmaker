@@ -304,6 +304,35 @@ class FormWizardAndShortcodesTest
         unset($_FILES['form_fields'], $_POST['form_fields'], $_POST['mmf_nonce']);
     }
 
+    public function test_successful_submission_saves_formatted_phone_number(): void
+    {
+        update_user_meta(100, 'mm_email_verified', 1);
+        update_user_meta(100, 'user_photo1', 'https://example.com/photo.jpg');
+        $_POST['mmf_nonce'] = 'dummy_nonce';
+        $_POST['form_fields'] = [
+            'full_name'    => 'Jane Doe',
+            'email'        => 'jane@example.com',
+            'phone_number' => '2025550123',
+            'user_gender'  => 'Female',
+            'pref_gender'  => 'Male',
+        ];
+
+        $caught = false;
+        ob_start();
+        try {
+            $this->form_controller->handle_ajax();
+        } catch (\RuntimeException $e) {
+            $caught = ($e->getMessage() === 'wp_send_json_success');
+        } finally {
+            $out = ob_get_clean();
+        }
+
+        $response = json_decode($out, true);
+        if (!$caught || empty($response['success']) || get_user_meta(100, 'phone_number', true) !== '(202) 555-0123') {
+            throw new \RuntimeException('Expected successful submission and formatted phone number. Output: ' . $out);
+        }
+    }
+
     public function test_photo_size_limit_validation_in_ajax(): void
     {
         $GLOBALS['__mm_current_user_id'] = 100;

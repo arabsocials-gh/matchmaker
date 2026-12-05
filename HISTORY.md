@@ -3834,3 +3834,12 @@ This document maintains a chronological, step-by-step history of all features, a
   - `tests/bootstrap.php`, `tests/DBMigratorTest.php`, `tests/Unit/TwilioSmsTest.php`, `tests/run_tests.php`: Added HTTP mocks and 5 unit tests.
 - **Verification**:
   - Executed `tests/run_tests.php` — **all 303 unit and integration tests passed (0 failures, 0 errors)**.
+
+---
+
+## 2026-12-05 — Questionnaire Submission Failure
+
+- **Objective**: Investigate the questionnaire network error and browser file URL warning.
+- **Implemented**: Corrected the undefined repository variable in `src/Frontend/FormController.php` and added a successful submission and phone-number persistence regression test in `tests/Unit/FormWizardAndShortcodesTest.php`.
+- **Verification**: The regression test reproduced the fatal error before the fix and passed afterward. The full suite passed 303 of 304 tests; the unrelated existing Twilio masking test fails independently because its expected suffix does not match its fixture.
+- **Limitation**: The public page exposes an HTTPS AJAX URL; the reported `file:///` warning could not be reproduced or attributed without an authenticated production submission.

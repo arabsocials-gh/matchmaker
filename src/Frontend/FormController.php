@@ -717,7 +717,7 @@ class FormController {
             'user_dob'            => $birth_date,
             'birth_date'          => $birth_date,
             'is_parent_applying'  => $is_parent_applying,
-            'phone_number'        => $repo->format_phone_number(sanitize_text_field((string) ($f['phone_number'] ?? ''))),
+            'phone_number'        => \Matchmaker\Repository\MatchRepository::instance()->format_phone_number(sanitize_text_field((string) ($f['phone_number'] ?? ''))),
             'user_citizenship'    => sanitize_text_field((string) ($f['user_citizenship'] ?? '')),
             'user_social_links'   => sanitize_textarea_field((string) ($f['user_social_links'] ?? '')),
             'user_marital_status' => sanitize_text_field((string) ($f['user_marital_status'] ?? '')),
