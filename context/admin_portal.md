@@ -11,6 +11,7 @@ Top-level admin menu **Matchmaking** (`admin.php?page=matchmaking-pool`):
 1. **Candidate Pool Browser (`page=matchmaking-pool`)** — Template: `src/View/admin/pool/pool-list.php`:
    - Filter by tier (`All`, `Monthly`, `1-on-1 VIP`, `Event`, `Free`), search by name/email.
    - Status indicators (Active/Inactive, In Pool, Quota Used vs Configured Max).
+   - The pool list and candidate header show the mutual-match indicator only while a `matched` record exists; archived matches remain in history.
    - **WordPress Default Pagination**: Standard `.tablenav` pagination (20 candidates per page) with item counts, page links, and filter query preservation.
    - **Notes Action CTA & Popup**: Action button in each row opening the `#mm-admin-notes-modal` simple textarea popup for reading and editing internal candidate notes without leaving the pool browser.
    - **Single User Detail View (`view_user=ID`, template: `src/View/admin/pool/user-single.php`)**:

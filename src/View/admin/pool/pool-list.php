@@ -147,7 +147,6 @@ window.mmFallbackExportPoolCsv = function(btn, e) {
                 $view_url = admin_url('admin.php?page=matchmaking-pool&view_user=' . $uid);
                 $approved_cnt = (int) ($c['approved_matches'] ?? 0);
                 $pending_cnt  = (int) ($c['pending_matches'] ?? 0);
-                $has_mutual   = $repo->has_mutual_match_this_month($uid);
                 $c_has_vip    = !empty($c['has_one_on_one']) || ($c['user_type'] ?? '') === 'one_on_one' || $repo->has_one_on_one($uid);
             ?>
                 <tr>
@@ -217,7 +216,7 @@ window.mmFallbackExportPoolCsv = function(btn, e) {
                     <td>
                         <span class="mm-count-approved"><?php echo $approved_cnt; ?> <?php esc_html_e('approved', 'matchmaker'); ?></span> / 
                         <span class="mm-count-pending"><?php echo $pending_cnt; ?> <?php esc_html_e('pending', 'matchmaker'); ?></span>
-                        <?php if ($has_mutual) : ?>
+                        <?php if ($repo->has_active_mutual_match($uid)) : ?>
                             <br><span style="color:#2e7d32;font-size:11px;font-weight:bold;">★ <?php esc_html_e('Mutually Matched', 'matchmaker'); ?></span>
                         <?php endif; ?>
                     </td>

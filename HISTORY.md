@@ -6,6 +6,11 @@ This document maintains a chronological, step-by-step history of all features, a
 
 ## Chronological Task & Feature Log
 
+### Task 165: Hide Archived Mutual-Match Badges
+- **Objective**: Show mutual-match indicators in the admin pool list and candidate profile only for active matched records.
+- **Implemented**: Added an active-status check in `src/Repository/MatchRepository.php` and used it in `src/Admin/AdminPortal.php` and `src/View/admin/pool/pool-list.php`. Updated `context/admin_portal.md` and added view regression coverage in `tests/Unit/AdminWorkflowTest.php`. Existing export behavior is unchanged.
+- **Verification**: Full automated suite passed (313/313); modified PHP files passed syntax checks. The status query was checked with archived, active, and mixed records in an in-memory SQLite database. Live WordPress was not tested.
+
 ### Task 164: Allow Additional Matches After Mutual Acceptance
 - **Objective**: Allow manual and automatic matching for members with mutual matches, while retaining quota and approval checks.
 - **Implemented**:

@@ -763,6 +763,76 @@ class AdminWorkflowTest
         }
     }
 
+    public function test_pool_and_profile_badges_only_show_active_mutual_matches(): void
+    {
+        global $wpdb;
+        $user_id = 1901;
+        $original_user = $GLOBALS['__mm_users'][$user_id] ?? null;
+        $original_matches = $GLOBALS['__mm_matches'] ?? [];
+        $GLOBALS['__mm_users'][$user_id] = new \FakeWP_User($user_id, 'Badge Test', 'badge@example.com');
+        $GLOBALS['__mm_matches'] = [];
+        $pool = [
+            'user_id' => $user_id,
+            'birth_date' => '1990-01-01',
+            'gender' => 'male',
+            'user_type' => 'free',
+            'approved_matches' => 0,
+            'pending_matches' => 0,
+        ];
+        $wpdb->mock_rows["SELECT * FROM wp_matchmaking_pool WHERE user_id = {$user_id}"] = $pool;
+        $wpdb->mock_results['SELECT m.*'] = [];
+        $search = $gender = $tier = '';
+        $candidates = [$pool];
+        $start = time() - DAY_IN_SECONDS;
+        update_user_meta($user_id, 'mm_subscription_cycle_start', $start);
+        update_user_meta($user_id, 'mm_subscription_cycle_end', $start + 30 * DAY_IN_SECONDS);
+        $cycle = $this->repo->get_user_subscription_cycle($user_id);
+        $legacy_sql = $wpdb->prepare(
+            "SELECT COUNT(*) FROM wp_matches
+                 WHERE (user_one_id = %d OR user_two_id = %d)
+                   AND (
+                       status = 'matched'
+                       OR (status = 'archived' AND COALESCE(NULLIF(updated_at, '0000-00-00 00:00:00'), NULLIF(approved_at, '0000-00-00 00:00:00'), created_at) >= %s)
+                   )",
+            $user_id, $user_id, $cycle['start_date']
+        );
+        $active_sql = $wpdb->prepare(
+            "SELECT COUNT(*) FROM wp_matches
+             WHERE (user_one_id = %d OR user_two_id = %d) AND status = 'matched'",
+            $user_id, $user_id
+        );
+        $wpdb->mock_vars[$legacy_sql] = 1;
+        $method = new \ReflectionMethod($this->admin, 'render_single_user_view');
+        $method->setAccessible(true);
+
+        try {
+            foreach ([0, 1] as $active_count) {
+                $wpdb->mock_vars[$active_sql] = $active_count;
+                ob_start();
+                include dirname(dirname(__DIR__)) . '/src/View/admin/pool/pool-list.php';
+                $list = (string) ob_get_clean();
+
+                ob_start();
+                $method->invoke($this->admin, $user_id);
+                $profile = (string) ob_get_clean();
+
+                if (str_contains($list, 'Mutually Matched') !== (bool) $active_count
+                    || str_contains($profile, 'Mutually Matched') !== (bool) $active_count
+                    || str_contains($profile, 'This candidate has a mutual match.') !== (bool) $active_count) {
+                    throw new \RuntimeException('Expected pool and profile indicators only for an active mutual match');
+                }
+            }
+        } finally {
+            if ($original_user === null) {
+                unset($GLOBALS['__mm_users'][$user_id]);
+            } else {
+                $GLOBALS['__mm_users'][$user_id] = $original_user;
+            }
+            $GLOBALS['__mm_matches'] = $original_matches;
+            unset($wpdb->mock_results['SELECT m.*'], $wpdb->mock_rows["SELECT * FROM wp_matchmaking_pool WHERE user_id = {$user_id}"], $wpdb->mock_vars[$legacy_sql], $wpdb->mock_vars[$active_sql]);
+        }
+    }
+
     public function test_has_active_approved_match_auto_expires_overdue_records(): void
     {
         global $wpdb;

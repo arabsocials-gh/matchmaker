@@ -1541,7 +1541,7 @@ class AdminPortal
         $age          = $repo->calc_age($pool['birth_date'] ?? '');
         $height       = $repo->cm_to_feet((int) ($pool['height_cm'] ?? 0));
         $quota_used              = $repo->maybe_reset_monthly_quota($user_id);
-        $has_mutual              = $repo->has_mutual_match_this_month($user_id);
+        $has_mutual              = $repo->has_active_mutual_match($user_id);
         $subscription_start_date = $repo->get_subscription_start_date($user_id);
         $admin_notes             = $repo->get_admin_notes($user_id);
 

@@ -2991,10 +2991,30 @@ class MatchRepository
     }
 
     /**
-     * Check if a user has an active, non-archived mutual match in their current subscription billing cycle.
+     * Check whether a user has a currently matched, non-archived record.
+     */
+    public function has_active_mutual_match(int $user_id): bool
+    {
+        if ($user_id <= 0) {
+            return false;
+        }
+
+        global $wpdb;
+        $table = $wpdb->prefix . 'matches';
+
+        return (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$table}
+             WHERE (user_one_id = %d OR user_two_id = %d) AND status = 'matched'",
+            $user_id,
+            $user_id
+        )) > 0;
+    }
+
+    /**
+     * Check if a user has a mutual match or a recently archived match in the current subscription cycle.
      *
      * @param int $user_id WordPress user ID.
-     * @return bool True if an active mutual match exists in the current cycle, false otherwise.
+     * @return bool True if a qualifying mutual match exists, false otherwise.
      */
     public function has_mutual_match_this_cycle(int $user_id): bool
     {
