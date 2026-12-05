@@ -25,7 +25,7 @@ Top-level admin menu **Matchmaking** (`admin.php?page=matchmaking-pool`):
    - Single Match View (`view_match=ID`, template: `src/View/admin/matches/match-single.php`): Dual-column side-by-side comparison of User 1 vs User 2, compatibility score, user response statuses, and action buttons.
 
 3. **Settings & Plan Connector (`page=matchmaking-settings`)** — Template: `src/View/admin/settings/settings.php`:
-   - **Role Access**: The Add-on Menus matrix includes Featured Profiles. Access remains subject to the WordPress capabilities configured for the `featured-profile` post type; the matrix does not grant those capabilities.
+   - **Role Access**: The Add-on Menus matrix includes Featured Profiles. When enabled, Matchmaker Admins can create, publish, edit, and delete `featured-profile` posts. Other enabled roles can edit existing profiles; existing WordPress capabilities are preserved and general post capabilities are not granted.
    - **Environment Mode System**: Toggle between "Live / Production Mode" and "Test Mode". When in Test Mode, displays the "Reset Test Matchmaking Data" danger card to safely wipe matches, notifications, logs, and user cycle counters while preserving candidate pool profiles.
    - **PMPro Membership Plan Connector**: Live matrix mapping PMPro levels to Matchmaker tiers.
    - **Quota & Expiration Rules**: `mm_max_cycle_matches`, `mm_match_expiry_days`, `mm_auto_match_recurrence_days`, `mm_max_candidates_per_run`.

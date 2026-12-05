@@ -804,6 +804,109 @@ final class FeaturedProfileTest extends TestCase
         $this->assertStringContainsString('height:360px;', $html_details);
     }
 
+    public function test_featured_profile_capabilities_follow_role_matrix(): void
+    {
+        $args = $this->controller->configure_edit_capabilities(['capability_type' => 'post']);
+        $this->assertTrue($args['map_meta_cap']);
+
+        $user = new \WP_User((object) ['ID' => 2, 'roles' => ['matchmaker_admin']]);
+        $GLOBALS['__mm_users'][2] = $user;
+        $editing = [
+            $args['capabilities']['edit_posts'],
+            $args['capabilities']['edit_others_posts'],
+            $args['capabilities']['edit_published_posts'],
+            $args['capabilities']['edit_private_posts'],
+            $args['capabilities']['read_private_posts'],
+            $args['capabilities']['read'],
+        ];
+        $management = [
+            $args['capabilities']['create_posts'],
+            $args['capabilities']['publish_posts'],
+            $args['capabilities']['delete_posts'],
+            $args['capabilities']['delete_others_posts'],
+            $args['capabilities']['delete_published_posts'],
+            $args['capabilities']['delete_private_posts'],
+        ];
+        $required = array_merge($editing, $management);
+
+        update_option('mm_role_access_matrix', ['matchmaker_admin' => ['featured_profiles' => 1]]);
+        $granted = $this->controller->grant_edit_capabilities(['read' => true], $required, [], $user);
+        foreach ($required as $cap) {
+            $this->assertTrue($granted[$cap]);
+        }
+        $this->assertArrayNotHasKey('edit_posts', $granted);
+        $this->assertArrayNotHasKey('publish_posts', $granted);
+        $this->assertArrayNotHasKey('delete_posts', $granted);
+
+        update_option('mm_role_access_matrix', ['matchmaker_admin' => ['featured_profiles' => 0]]);
+        $denied = $this->controller->grant_edit_capabilities(['read' => true], $required, [], $user);
+        foreach ($required as $cap) {
+            $this->assertSame($cap === $args['capabilities']['read'], $denied[$cap]);
+        }
+
+        $native = $this->controller->grant_edit_capabilities(['edit_posts' => true], [$required[0]], [], $user);
+        $this->assertTrue($native[$required[0]]);
+        $native_create = $this->controller->grant_edit_capabilities(['edit_posts' => true], [$management[0]], [], $user);
+        $this->assertTrue($native_create[$management[0]]);
+
+        $editor = new \WP_User((object) ['ID' => 3, 'roles' => ['editor']]);
+        $GLOBALS['__mm_users'][3] = $editor;
+        update_option('mm_role_access_matrix', [
+            'matchmaker_admin' => ['featured_profiles' => 0],
+            'editor' => ['featured_profiles' => 1],
+        ]);
+        $editor_caps = $this->controller->grant_edit_capabilities(['read' => true], $required, [], $editor);
+        foreach ($editing as $cap) {
+            $this->assertTrue($editor_caps[$cap]);
+        }
+        foreach ($management as $cap) {
+            $this->assertFalse($editor_caps[$cap]);
+        }
+
+        $user->roles[] = 'editor';
+        $multi_role_caps = $this->controller->grant_edit_capabilities(['read' => true], $management, [], $user);
+        foreach ($management as $cap) {
+            $this->assertFalse($multi_role_caps[$cap]);
+        }
+    }
+
+    public function test_featured_profile_custom_unmapped_capabilities_are_preserved(): void
+    {
+        $args = $this->controller->configure_edit_capabilities([
+            'capability_type' => ['profile', 'profiles'],
+            'capabilities' => ['edit_posts' => 'manage_profiles', 'create_posts' => 'create_profiles'],
+            'map_meta_cap' => false,
+        ]);
+        $this->assertFalse($args['map_meta_cap']);
+        $this->assertSame('mm_featured_create_posts', $args['capabilities']['create_posts']);
+
+        $user = new \WP_User((object) ['ID' => 2, 'roles' => ['matchmaker_admin']]);
+        $GLOBALS['__mm_users'][2] = $user;
+        update_option('mm_role_access_matrix', ['matchmaker_admin' => ['featured_profiles' => 0]]);
+        $native = $this->controller->grant_edit_capabilities([
+            'manage_profiles' => true, 'edit_profile' => true,
+            'create_profiles' => true, 'delete_profile' => true,
+        ], [
+            $args['capabilities']['edit_posts'], $args['capabilities']['edit_post'],
+            $args['capabilities']['create_posts'], $args['capabilities']['delete_post'],
+        ], [], $user);
+        $this->assertTrue($native[$args['capabilities']['edit_posts']]);
+        $this->assertTrue($native[$args['capabilities']['edit_post']]);
+        $this->assertTrue($native[$args['capabilities']['create_posts']]);
+        $this->assertTrue($native[$args['capabilities']['delete_post']]);
+
+        update_option('mm_role_access_matrix', ['matchmaker_admin' => ['featured_profiles' => 1]]);
+        $required = [
+            $args['capabilities']['read_post'],
+            $args['capabilities']['delete_post'],
+            $args['capabilities']['create_posts'],
+        ];
+        $granted = $this->controller->grant_edit_capabilities(['read' => true], $required, [], $user);
+        foreach ($required as $cap) {
+            $this->assertTrue($granted[$cap]);
+        }
+    }
+
     public function test_role_access_matrix_and_permission_checks(): void
     {
         $admin_portal = \Matchmaker\Admin\AdminPortal::instance();

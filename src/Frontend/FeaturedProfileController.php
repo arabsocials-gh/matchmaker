@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Matchmaker\Frontend;
 
 use Matchmaker\Core\PMProSync;
+use Matchmaker\Admin\AdminPortal;
 use Matchmaker\Repository\MatchRepository;
 use Matchmaker\Service\FileLoggerService;
 use Matchmaker\Service\NotificationService;
@@ -25,6 +26,8 @@ final class FeaturedProfileController
 {
     private static ?self $instance = null;
     private bool $is_syncing_post = false;
+    private array $featured_edit_capabilities = [];
+    private array $featured_management_capabilities = [];
 
     public static function instance(): self
     {
@@ -36,6 +39,9 @@ final class FeaturedProfileController
 
     private function __construct()
     {
+        add_filter('register_featured-profile_post_type_args', [$this, 'configure_edit_capabilities']);
+        add_filter('user_has_cap', [$this, 'grant_edit_capabilities'], 10, 4);
+
         // Elementor Loop Grid custom query filter
         add_action('elementor/query/mm_featured_profiles', [$this, 'filter_elementor_featured_profiles']);
         add_action('elementor/query/featured_profiles',    [$this, 'filter_elementor_featured_profiles']);
@@ -57,6 +63,71 @@ final class FeaturedProfileController
 
         // Frontend Assets
         add_action('wp_enqueue_scripts', [$this, 'enqueue_frontend_assets']);
+    }
+
+    public function configure_edit_capabilities(array $args): array
+    {
+        $type = $args['capability_type'] ?? 'post';
+        $singular = is_array($type) ? $type[0] : $type;
+        $plural = is_array($type) ? $type[1] : $type . 's';
+        $capabilities = $args['capabilities'] ?? [];
+        $map_meta_cap = $args['map_meta_cap'] ?? (empty($capabilities) && in_array($type, ['post', 'page'], true));
+        $args['map_meta_cap'] = $map_meta_cap;
+
+        $defaults = [
+            'edit_posts' => 'edit_' . $plural,
+            'edit_others_posts' => 'edit_others_' . $plural,
+            'edit_published_posts' => 'edit_published_' . $plural,
+            'edit_private_posts' => 'edit_private_' . $plural,
+            'read_private_posts' => 'read_private_' . $plural,
+        ];
+        $management = [
+            'create_posts' => $capabilities['edit_posts'] ?? $defaults['edit_posts'],
+            'publish_posts' => 'publish_' . $plural,
+            'delete_posts' => 'delete_' . $plural,
+            'delete_others_posts' => 'delete_others_' . $plural,
+            'delete_published_posts' => 'delete_published_' . $plural,
+            'delete_private_posts' => 'delete_private_' . $plural,
+        ];
+        if ($map_meta_cap) {
+            $defaults['read'] = 'read';
+        } else {
+            $defaults['edit_post'] = 'edit_' . $singular;
+            $defaults['read_post'] = 'read_' . $singular;
+            $management['delete_post'] = 'delete_' . $singular;
+        }
+
+        $this->featured_edit_capabilities = [];
+        $this->featured_management_capabilities = [];
+        foreach ($defaults + $management as $key => $default) {
+            $scoped_cap = 'mm_featured_' . $key;
+            $this->featured_edit_capabilities[$scoped_cap] = $capabilities[$key] ?? $default;
+            if (isset($management[$key])) {
+                $this->featured_management_capabilities[] = $scoped_cap;
+            }
+            $args['capabilities'][$key] = $scoped_cap;
+        }
+        return $args;
+    }
+
+    public function grant_edit_capabilities(array $allcaps, array $caps, array $_args, \WP_User $user): array
+    {
+        $requested = array_intersect($caps, array_keys($this->featured_edit_capabilities));
+        if (!$requested) {
+            return $allcaps;
+        }
+
+        $portal = AdminPortal::instance();
+        $allowed = $portal->is_item_allowed_for_user('featured_profiles', $user);
+        $matrix = $portal->get_role_access_matrix();
+        $can_manage = $allowed && in_array('matchmaker_admin', $user->roles, true)
+            && !empty($matrix['matchmaker_admin']['featured_profiles']);
+        foreach ($requested as $cap) {
+            $original = $this->featured_edit_capabilities[$cap];
+            $role_allowed = in_array($cap, $this->featured_management_capabilities, true) ? $can_manage : $allowed;
+            $allcaps[$cap] = !empty($allcaps[$cap]) || !empty($allcaps[$original]) || $role_allowed;
+        }
+        return $allcaps;
     }
 
     /**

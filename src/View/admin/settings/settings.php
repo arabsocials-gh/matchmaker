@@ -1192,7 +1192,7 @@ $repo = \Matchmaker\Repository\MatchRepository::instance();
                 <h2>🔐 <?php esc_html_e('Role-Based Menu & Screen Access Permissions', 'matchmaker'); ?></h2>
                 <p class="description" style="margin-bottom: 20px;">
                     <?php esc_html_e('Configure which WordPress admin menus and Matchmaker sections are accessible for each non-administrator user role. Administrators always have full, unrestricted backend access.', 'matchmaker'); ?>
-                    <?php esc_html_e('Featured Profiles also requires the role to have the post type’s WordPress editing capabilities.', 'matchmaker'); ?>
+                    <?php esc_html_e('Featured Profiles access allows Matchmaker Admins to create, publish, edit, and delete profiles. Other enabled roles can edit existing profiles.', 'matchmaker'); ?>
                 </p>
 
                 <input type="hidden" name="mm_role_access_submitted" value="1">

@@ -3852,3 +3852,19 @@ This document maintains a chronological, step-by-step history of all features, a
 - **Implemented**: Updated `src/View/admin/settings/settings.php` and `src/Admin/AdminPortal.php` to save the permission and control the Featured Profiles menu and admin screens. Matrix saves now retain the existing Waiting List and SMS selections. Updated `context/admin_portal.md`.
 - **Verification**: Added grant/removal, menu, screen and save regression tests in `tests/Unit/AdminWorkflowTest.php`, with supporting WordPress stubs in `tests/bootstrap.php`. Full suite: 305/306 passed; the pre-existing unrelated Twilio masking fixture assertion still fails.
 - **Limitation**: WordPress post-type capabilities are not granted by the matrix and must already be configured for the selected roles.
+
+---
+
+## 2026-12-05 — Scoped Featured Profile Editing
+
+- **Objective**: Let roles selected in the Featured Profiles matrix edit existing profiles without granting general post-editing permissions.
+- **Implemented**: Added post-type-specific editing capability mapping in `src/Frontend/FeaturedProfileController.php`, preserving existing role capabilities and separate creation, publishing, and deletion permissions. Updated the Role Access description and `context/admin_portal.md`.
+- **Verification**: Added role grant, revoke, native capability and custom post-type configuration tests in `tests/Unit/FeaturedProfileTest.php`. WordPress core capability mapping verified permitted Featured Profile editing and denied ordinary-post editing, creation, publishing, deletion and revoked access. Full suite: 307/308 passed; the pre-existing unrelated Twilio masking fixture assertion still fails.
+
+---
+
+## 2026-12-05 — Full Featured Profile Management
+
+- **Objective**: Give enabled Matchmaker Admins Featured Profile creation, publishing, editing, reading, and deletion without granting general post capabilities or changing other roles.
+- **Implemented**: Extended the scoped capability mapping in `src/Frontend/FeaturedProfileController.php`, updated the role settings description and `context/admin_portal.md`, and expanded `tests/Unit/FeaturedProfileTest.php`.
+- **Verification**: WordPress core capability mapping confirmed creation, publication, editing, deletion, role revocation, and isolation from ordinary posts and other roles. Corrected the mismatched SMS test fixture expectation in `tests/Unit/TwilioSmsTest.php` without changing SMS functionality. Full suite: **308/308 tests passed**.

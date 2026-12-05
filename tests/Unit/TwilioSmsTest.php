@@ -53,7 +53,7 @@ final class TwilioSmsTest extends TestCase
         // Masked values hide middle characters and keep secrets intact on re-save
         $masked = $svc->get_masked_credentials();
         $this->assertStringContainsString('••••', $masked['account_sid_masked']);
-        $this->assertStringEndsWith('cdef', $masked['account_sid_masked']);
+        $this->assertStringEndsWith(substr($sid, -4), $masked['account_sid_masked']);
 
         $svc->save_credentials([
             'mm_sms_enabled' => true,
