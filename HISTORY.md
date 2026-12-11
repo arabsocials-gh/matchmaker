@@ -6,6 +6,11 @@ This document maintains a chronological, step-by-step history of all features, a
 
 ## Chronological Task & Feature Log
 
+### Task 166: Membership Type Column in Pool Browser
+- **Objective**: Show which monthly plan (PMPro level, e.g. Basic, Premium, VIP) each member is on, directly in the Candidate Pool Browser list.
+- **Implemented**: New `MatchRepository::get_active_pmpro_levels_for_users()` (one query per page on active `pmpro_memberships_users` rows joined to `pmpro_membership_levels`). `src/Admin/AdminPortal.php` builds `$membership_types` for the page, leaving out service levels. `src/View/admin/pool/pool-list.php` adds a "Membership Type" column after Tier & Services. Existing filters and columns are unchanged. Docs in `context/admin_portal.md`; test in `tests/Unit/AdminWorkflowTest.php`.
+- **Verification**: Full automated suite passed (314/314); changed PHP files passed syntax checks. Live WordPress was not tested.
+
 ### Task 165: Hide Archived Mutual-Match Badges
 - **Objective**: Show mutual-match indicators in the admin pool list and candidate profile only for active matched records.
 - **Implemented**: Added an active-status check in `src/Repository/MatchRepository.php` and used it in `src/Admin/AdminPortal.php` and `src/View/admin/pool/pool-list.php`. Updated `context/admin_portal.md` and added view regression coverage in `tests/Unit/AdminWorkflowTest.php`. Existing export behavior is unchanged.

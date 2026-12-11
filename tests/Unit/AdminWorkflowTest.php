@@ -1439,6 +1439,48 @@ class AdminWorkflowTest
         }
     }
 
+    public function test_pool_list_shows_membership_type_column(): void
+    {
+        global $wpdb;
+        $_GET = ['page' => 'matchmaking-pool'];
+        $wpdb->mock_results = [
+            'FROM wp_matchmaking_pool p' => [
+                ['user_id' => 101, 'gender' => 'male', 'user_type' => 'monthly', 'birth_date' => '1990-01-01', 'country' => 'US'],
+                ['user_id' => 102, 'gender' => 'female', 'user_type' => 'free', 'birth_date' => '1992-01-01', 'country' => 'US'],
+            ],
+            'wp_pmpro_memberships_users mu' => [
+                ['user_id' => 101, 'membership_id' => 3, 'name' => 'Premium Membership'],
+                ['user_id' => 101, 'membership_id' => 5, 'name' => 'Private Matchmaking'],
+            ],
+        ];
+
+        $method = new \ReflectionMethod($this->admin, 'render_pool_list_view');
+        $method->setAccessible(true);
+        ob_start();
+        $method->invoke($this->admin);
+        $html = (string) ob_get_clean();
+        $wpdb->mock_results = [];
+
+        $level_query = implode("\n", array_filter($wpdb->queries, static function ($q) {
+            return str_contains($q, 'pmpro_memberships_users');
+        }));
+        if (!str_contains($level_query, "mu.status = 'active'") || !str_contains($level_query, 'IN (101, 102)')) {
+            throw new \RuntimeException("Expected one active-level lookup for the page's users, got:\n{$level_query}");
+        }
+        if (!str_contains($html, 'Membership Type')) {
+            throw new \RuntimeException('Expected Membership Type column header');
+        }
+        if (!preg_match('/mm-membership-type-cell">\s*Premium Membership\s*</', $html)) {
+            throw new \RuntimeException('Expected Premium Membership (without services) in the Membership Type cell');
+        }
+        if (substr_count($html, 'mm-membership-type-cell') !== 2) {
+            throw new \RuntimeException('Expected a Membership Type cell for every row');
+        }
+        if (!str_contains($html, 'All Base Tiers') || !str_contains($html, 'Tier &amp; Services') && !str_contains($html, 'Tier & Services')) {
+            throw new \RuntimeException('Expected existing filters and columns to remain');
+        }
+    }
+
     public function test_matches_list_view_renders_pagination(): void
     {
         $matches = [

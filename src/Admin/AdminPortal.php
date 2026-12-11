@@ -1508,6 +1508,25 @@ class AdminPortal
 
         $candidates       = $repo->search_pool($filters, $per_page, $offset);
 
+        // Membership Type column: each member's active PMPro plan level(s), services excluded.
+        $membership_types = [];
+        $pmpro_sync       = \Matchmaker\Core\PMProSync::instance();
+        $service_cache    = [];
+        $page_levels      = $repo->get_active_pmpro_levels_for_users(array_map(static function ($c) {
+            return (int) ($c['user_id'] ?? 0);
+        }, $candidates));
+        foreach ($page_levels as $uid => $levels) {
+            foreach ($levels as $level) {
+                $lid = (int) $level['id'];
+                if (!isset($service_cache[$lid])) {
+                    $service_cache[$lid] = $pmpro_sync->is_service_level($lid);
+                }
+                if (!$service_cache[$lid] && $level['name'] !== '') {
+                    $membership_types[$uid][] = $level['name'];
+                }
+            }
+        }
+
         require dirname(__DIR__) . '/View/admin/pool/pool-list.php';
     }
 

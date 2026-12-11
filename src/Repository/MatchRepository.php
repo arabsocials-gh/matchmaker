@@ -937,6 +937,49 @@ class MatchRepository
     }
 
     /**
+     * Get the active PMPro membership levels for a set of users in one query.
+     *
+     * @param array<int, int> $user_ids User IDs (e.g. the current pool page).
+     * @return array<int, array<int, array{id: int, name: string}>> user_id => list of active levels.
+     */
+    public function get_active_pmpro_levels_for_users(array $user_ids): array
+    {
+        global $wpdb;
+
+        $user_ids = array_values(array_unique(array_filter(array_map('intval', $user_ids), static function (int $id): bool {
+            return $id > 0;
+        })));
+        if (empty($user_ids)) {
+            return [];
+        }
+
+        $mu_table     = $wpdb->prefix . 'pmpro_memberships_users';
+        $levels_table = $wpdb->prefix . 'pmpro_membership_levels';
+        $placeholders = implode(', ', array_fill(0, count($user_ids), '%d'));
+
+        $query = "
+            SELECT mu.user_id, mu.membership_id, l.name
+            FROM {$mu_table} mu
+            INNER JOIN {$levels_table} l ON l.id = mu.membership_id
+            WHERE mu.status = 'active' AND mu.user_id IN ({$placeholders})
+            ORDER BY mu.user_id ASC, mu.id DESC
+        ";
+
+        $rows   = $wpdb->get_results($wpdb->prepare($query, ...$user_ids), ARRAY_A) ?: [];
+        $result = [];
+        foreach ($rows as $row) {
+            $uid = (int) ($row['user_id'] ?? 0);
+            $lid = (int) ($row['membership_id'] ?? 0);
+            if ($uid <= 0 || $lid <= 0) {
+                continue;
+            }
+            $result[$uid][$lid] = ['id' => $lid, 'name' => (string) ($row['name'] ?? '')];
+        }
+
+        return array_map('array_values', $result);
+    }
+
+    /**
      * Get total count of candidate pool records matching filters for pagination.
      *
      * @param array<string, string> $filters Assoc of filter key => value.

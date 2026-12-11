@@ -7,6 +7,7 @@
  *   @var string                           $search
  *   @var string                           $gender
  *   @var string                           $tier
+ *   @var array<int, array<int, string>>   $membership_types user_id => active PMPro plan level names
  *
  * @package Matchmaker\Admin
  */
@@ -130,6 +131,7 @@ window.mmFallbackExportPoolCsv = function(btn, e) {
             <th style="width:60px;"><?php esc_html_e('Age', 'matchmaker'); ?></th>
             <th style="width:13%; min-width:110px;"><?php esc_html_e('Location', 'matchmaker'); ?></th>
             <th style="width:14%; min-width:130px;"><?php esc_html_e('Tier & Services', 'matchmaker'); ?></th>
+            <th style="width:11%; min-width:110px;"><?php esc_html_e('Membership Type', 'matchmaker'); ?></th>
             <th style="width:75px; text-align:center;"><?php esc_html_e('Quota', 'matchmaker'); ?></th>
             <th style="width:14%; min-width:120px;"><?php esc_html_e('Active Matches', 'matchmaker'); ?></th>
             <th style="width:150px; text-align:center;"><?php esc_html_e('Actions', 'matchmaker'); ?></th>
@@ -137,7 +139,7 @@ window.mmFallbackExportPoolCsv = function(btn, e) {
     </thead>
     <tbody>
         <?php if (empty($candidates)) : ?>
-            <tr><td colspan="9"><?php esc_html_e('No candidates found in pool.', 'matchmaker'); ?></td></tr>
+            <tr><td colspan="10"><?php esc_html_e('No candidates found in pool.', 'matchmaker'); ?></td></tr>
         <?php else : ?>
             <?php foreach ($candidates as $c) :
                 $uid = (int) ($c['user_id'] ?? 0);
@@ -202,6 +204,13 @@ window.mmFallbackExportPoolCsv = function(btn, e) {
                                 </div>
                             <?php endif; ?>
                         </div>
+                    </td>
+                    <td class="mm-membership-type-cell">
+                        <?php if (!empty($membership_types[$uid])) : ?>
+                            <?php echo esc_html(implode(', ', $membership_types[$uid])); ?>
+                        <?php else : ?>
+                            <span style="color:#94a3b8;">—</span>
+                        <?php endif; ?>
                     </td>
                     <td style="text-align:center;">
                         <?php if (($c['user_type'] ?? 'free') === 'monthly') : 

@@ -10,6 +10,7 @@ Top-level admin menu **Matchmaking** (`admin.php?page=matchmaking-pool`):
 
 1. **Candidate Pool Browser (`page=matchmaking-pool`)** — Template: `src/View/admin/pool/pool-list.php`:
    - Filter by tier (`All`, `Monthly`, `1-on-1 VIP`, `Event`, `Free`), search by name/email.
+   - **Membership Type column**: shows each member's active PMPro plan level name(s) (e.g. Basic, Premium, VIP, Events), loaded in one query per page via `MatchRepository::get_active_pmpro_levels_for_users()`. Service levels (`PMProSync::is_service_level()`) are left out because Tier & Services already shows them. Shows `—` when there is no active plan level.
    - Status indicators (Active/Inactive, In Pool, Quota Used vs Configured Max).
    - The pool list and candidate header show the mutual-match indicator only while a `matched` record exists; archived matches remain in history.
    - **WordPress Default Pagination**: Standard `.tablenav` pagination (20 candidates per page) with item counts, page links, and filter query preservation.
