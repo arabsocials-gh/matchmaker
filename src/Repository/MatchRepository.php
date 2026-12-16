@@ -63,6 +63,12 @@ class MatchRepository
     // HELPER / NORMALIZE METHODS
     // =========================================================================
 
+    public static function responses_are_mutual(string $first, string $second): bool
+    {
+        return in_array(strtolower(trim($first)), ['accepted', 'accept'], true)
+            && in_array(strtolower(trim($second)), ['accepted', 'accept'], true);
+    }
+
     /**
      * Format a raw phone number into standard display/storage format.
      * - 10-digit US/CA: (XXX) XXX-XXXX
@@ -1582,9 +1588,10 @@ class MatchRepository
             $other_id       = $is_user_one ? (int) $row['user_two_id'] : (int) $row['user_one_id'];
             $my_response    = strtolower(trim((string) ($is_user_one ? ($row['user_one_response'] ?? 'pending') : ($row['user_two_response'] ?? 'pending'))));
             $their_response = strtolower(trim((string) ($is_user_one ? ($row['user_two_response'] ?? 'pending') : ($row['user_one_response'] ?? 'pending'))));
+            $is_mutual      = self::responses_are_mutual($my_response, $their_response);
 
             // Self-heal: If both users have accepted, ensure row status is 'matched' and contact_revealed is 1
-            if (($row['status'] ?? '') !== 'archived' && in_array($my_response, ['accepted', 'accept'], true) && in_array($their_response, ['accepted', 'accept'], true)) {
+            if (($row['status'] ?? '') !== 'archived' && $is_mutual) {
                 if ($row['status'] !== 'matched' || empty($row['contact_revealed'])) {
                     $wpdb->update(
                         $table,
@@ -1621,8 +1628,8 @@ class MatchRepository
             $photos_list = array_values(array_filter([$other_p1, $other_p2, $other_p3]));
 
             $other_meta = [
-                'phone_number'         => (string) get_user_meta($other_id, 'phone_number', true),
-                'user_social_links'    => (string) get_user_meta($other_id, 'user_social_links', true),
+                'phone_number'         => $is_mutual ? (string) get_user_meta($other_id, 'phone_number', true) : '',
+                'user_social_links'    => $is_mutual ? (string) get_user_meta($other_id, 'user_social_links', true) : '',
                 'user_marital_status'  => (string) get_user_meta($other_id, 'user_marital_status', true),
                 'user_education'       => (string) get_user_meta($other_id, 'user_education', true),
                 'user_photo1'          => $other_p1,
@@ -1639,7 +1646,7 @@ class MatchRepository
                 'match_id'             => (int) $row['id'],
                 'candidate_id'         => $other_id,
                 'name'                 => $other_user ? $other_user->display_name : 'Candidate #' . $other_id,
-                'email'                => $other_user ? $other_user->user_email : '',
+                'email'                => $is_mutual && $other_user ? $other_user->user_email : '',
                 'phone_number'         => $other_meta['phone_number'],
                 'social_links'         => $other_meta['user_social_links'],
                 'marital_status'       => $other_meta['user_marital_status'],
@@ -1729,11 +1736,12 @@ class MatchRepository
             $their_response = strtolower(trim((string) ($is_user_one ? ($row['user_two_response'] ?? 'pending') : ($row['user_one_response'] ?? 'pending'))));
             $status         = (string) ($row['status'] ?? 'approved');
 
-            // Determine if mutual match (including archived mutual matches)
-            $is_mutual = false;
-            if (in_array($status, ['matched', 'archived'], true) || (in_array($my_response, ['accepted', 'accept'], true) && in_array($their_response, ['accepted', 'accept'], true))) {
-                $status    = 'matched';
-                $is_mutual = true;
+            $is_mutual = self::responses_are_mutual($my_response, $their_response);
+            if ($is_mutual) {
+                $status = 'matched';
+            } elseif (in_array($status, ['matched', 'archived'], true)) {
+                $status = in_array($my_response, ['rejected', 'decline', 'declined'], true)
+                    || in_array($their_response, ['rejected', 'decline', 'declined'], true) ? 'rejected' : 'closed';
             }
 
             $other_user = get_userdata($other_id);
@@ -1757,6 +1765,7 @@ class MatchRepository
                 'matched'  => __('Mutual Match', 'matchmaker'),
                 'rejected' => __('Declined', 'matchmaker'),
                 'expired'  => __('Expired', 'matchmaker'),
+                'closed'   => __('Closed', 'matchmaker'),
                 default    => __('Approved', 'matchmaker'),
             };
 
@@ -1764,6 +1773,7 @@ class MatchRepository
                 'matched'  => 'mm-history-badge-matched',
                 'rejected' => 'mm-history-badge-declined',
                 'expired'  => 'mm-history-badge-expired',
+                'closed'   => 'mm-history-badge-declined',
                 default    => 'mm-history-badge-approved',
             };
 

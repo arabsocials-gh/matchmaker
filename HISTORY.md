@@ -6,6 +6,12 @@ This document maintains a chronological, step-by-step history of all features, a
 
 ## Chronological Task & Feature Log
 
+### Task 167: Require Mutual Acceptance for Contact Details
+- **Objective**: Prevent contact disclosure and mutual-match labels unless both members have accepted; review payment-method change handling.
+- **Implemented**: Updated `src/Repository/MatchRepository.php` and member portal match views to gate contact data and the contact screen on both responses, including inconsistent archived or matched records. Updated `context/member_portal.md` and added active/history regression cases in `tests/Unit/PortalAndEventsTest.php`.
+- **Payment review**: No direct payment-method-update charge was found in the plugin. The global PMPro duplicate-level checkout filter remains unchanged; PMPro and gateway behavior were not tested.
+- **Verification**: Full automated suite passed (315/315); changed PHP files passed syntax checks. Live WordPress, production records, and gateway transactions were not tested.
+
 ### Task 166: Membership Type Column in Pool Browser
 - **Objective**: Show which monthly plan (PMPro level, e.g. Basic, Premium, VIP) each member is on, directly in the Candidate Pool Browser list.
 - **Implemented**: New `MatchRepository::get_active_pmpro_levels_for_users()` (one query per page on active `pmpro_memberships_users` rows joined to `pmpro_membership_levels`). `src/Admin/AdminPortal.php` builds `$membership_types` for the page, leaving out service levels. `src/View/admin/pool/pool-list.php` adds a "Membership Type" column after Tier & Services. Existing filters and columns are unchanged. Docs in `context/admin_portal.md`; test in `tests/Unit/AdminWorkflowTest.php`.

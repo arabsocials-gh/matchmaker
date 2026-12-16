@@ -111,7 +111,7 @@ if (!defined('ABSPATH')) {
                     <?php esc_html_e('View Contact Details →', 'matchmaker'); ?>
                 </button>
             </div>
-        <?php elseif ($my_resp === 'pending') : ?>
+        <?php elseif ($my_resp === 'pending' && ($active_match['status'] ?? '') === 'approved') : ?>
             <div class="footer-cta-prompt">
                 <h4 class="font-cormorant"><?php esc_html_e('What do you think?', 'matchmaker'); ?></h4>
                 <p><?php echo esc_html(sprintf(__('You have %d days to respond to this match.', 'matchmaker'), (int) ($active_match['days_remaining'] ?? 7))); ?></p>
@@ -124,7 +124,7 @@ if (!defined('ABSPATH')) {
                     <?php esc_html_e('Accept Match →', 'matchmaker'); ?>
                 </button>
             </div>
-        <?php elseif ($my_resp === 'accepted') : ?>
+        <?php elseif ($my_resp === 'accepted' && ($active_match['status'] ?? '') === 'approved') : ?>
             <div class="footer-cta-prompt">
                 <h4 class="font-cormorant"><?php esc_html_e('Match Accepted', 'matchmaker'); ?></h4>
                 <p><?php esc_html_e('You have accepted this match. Awaiting candidate response.', 'matchmaker'); ?></p>
@@ -134,10 +134,19 @@ if (!defined('ABSPATH')) {
                     <?php esc_html_e('View Status →', 'matchmaker'); ?>
                 </button>
             </div>
-        <?php else : ?>
+        <?php elseif (in_array($my_resp, ['declined', 'rejected'], true)) : ?>
             <div class="footer-cta-prompt">
                 <h4 class="font-cormorant"><?php esc_html_e('Match Declined', 'matchmaker'); ?></h4>
                 <p><?php esc_html_e('You have declined this match recommendation.', 'matchmaker'); ?></p>
+            </div>
+            <div>
+                <button type="button" class="btn btn-primary" data-mm-action="navigate-step" data-step="3">
+                    <?php esc_html_e('View Status →', 'matchmaker'); ?>
+                </button>
+            </div>
+        <?php else : ?>
+            <div class="footer-cta-prompt">
+                <h4 class="font-cormorant"><?php esc_html_e('Match Closed', 'matchmaker'); ?></h4>
             </div>
             <div>
                 <button type="button" class="btn btn-primary" data-mm-action="navigate-step" data-step="3">

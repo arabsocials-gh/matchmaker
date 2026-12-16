@@ -22,7 +22,7 @@ $active_match    = !empty($matches) ? $matches[0] : null;
 $active_match_id = !empty($active_match['match_id']) ? (int) $active_match['match_id'] : 0;
 $my_resp         = strtolower((string) ($active_match['my_response'] ?? 'pending'));
 $their_resp      = strtolower((string) ($active_match['their_response'] ?? 'pending'));
-$is_mutual       = ($my_resp === 'accepted' && $their_resp === 'accepted') || in_array(($active_match['status'] ?? ''), ['matched', 'archived'], true);
+$is_mutual       = \Matchmaker\Repository\MatchRepository::responses_are_mutual($my_resp, $their_resp);
 
 if (!isset($match_history)) {
     $match_history = \Matchmaker\Repository\MatchRepository::instance()->find_match_history_for_user($user_id, $active_match_id);
@@ -31,7 +31,7 @@ if (!isset($match_history)) {
 $default_step = 1;
 if ($is_mutual) {
     $default_step = 5;
-} elseif ($my_resp === 'accepted' || in_array($my_resp, ['declined', 'rejected'], true)) {
+} elseif ($my_resp === 'accepted' || in_array($my_resp, ['declined', 'rejected'], true) || in_array(($active_match['status'] ?? ''), ['matched', 'archived'], true)) {
     $default_step = 3;
 }
 
@@ -107,7 +107,9 @@ if (!$pending_action_match && !empty($match_history)) {
         require __DIR__ . '/steps/step-4-decline.php';
 
         // Step 5: Mutual match celebration & contact reveal
-        require __DIR__ . '/steps/step-5-contact.php';
+        if ($is_mutual) {
+            require __DIR__ . '/steps/step-5-contact.php';
+        }
         ?>
 
         <?php if (!$is_premium) : ?>

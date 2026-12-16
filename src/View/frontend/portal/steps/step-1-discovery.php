@@ -66,6 +66,16 @@ if (!defined('ABSPATH')) {
                                 <?php esc_html_e('View Full Profile', 'matchmaker'); ?>
                             </button>
                         </div>
+                    <?php elseif (in_array(($active_match['status'] ?? ''), ['matched', 'archived'], true)) : ?>
+                        <div>
+                            <div style="font-family: 'Cormorant SC', serif; font-size: 15px; text-transform: uppercase; font-weight: 700; margin-bottom: 6px;">
+                                <?php esc_html_e('Match Closed', 'matchmaker'); ?>
+                            </div>
+                            <p><?php esc_html_e('This match recommendation is closed.', 'matchmaker'); ?></p>
+                        </div>
+                        <button type="button" class="btn btn-primary" style="width: 100%; margin-top: 14px;" data-mm-action="navigate-step" data-step="3">
+                            <?php esc_html_e('View Status', 'matchmaker'); ?>
+                        </button>
                     <?php else : ?>
                         <div>
                             <div style="font-family: 'Cormorant SC', serif; font-size: 15px; text-transform: uppercase; font-weight: 700; margin-bottom: 6px;">
