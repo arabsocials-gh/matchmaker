@@ -51,6 +51,7 @@ When an approved match is available, the Matches tab renders an interactive 5-st
 ### State 5: Mutual Match (Contact Revealed) (`step-5-contact.php`)
 - Triggered when **both** parties accept (`user_one_response = 'accepted'` AND `user_two_response = 'accepted'`).
 - Status automatically updates to `matched` and `contact_revealed = 1`.
+- Contact details are included in portal responses only when both stored responses are accepted; a `matched` or `archived` status alone is not sufficient.
 - Unlocks candidate full name, verified phone number, email address, and direct messaging link.
 - Displays a notice that the matchmaker may share another match when available.
 - If an admin approves another match for either participant, the mutual match moves to history for both members, with contact details still accessible.

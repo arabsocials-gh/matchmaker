@@ -19,16 +19,17 @@ $my_resp           = strtolower((string) ($active_match['my_response'] ?? $my_re
 $their_resp        = strtolower((string) ($active_match['their_response'] ?? $their_resp ?? 'pending'));
 $match_status      = strtolower((string) ($active_match['status'] ?? 'approved'));
 
-$my_is_accepted    = ($my_resp === 'accepted');
+$my_is_accepted    = in_array($my_resp, ['accepted', 'accept'], true);
 $my_is_declined    = in_array($my_resp, ['rejected', 'declined'], true);
 $my_is_pending     = !$my_is_accepted && !$my_is_declined;
 
-$their_is_accepted = ($their_resp === 'accepted');
+$their_is_accepted = in_array($their_resp, ['accepted', 'accept'], true);
 $their_is_declined = in_array($their_resp, ['rejected', 'declined'], true);
 $their_is_pending  = !$their_is_accepted && !$their_is_declined;
 
-$is_mutual         = ($my_is_accepted && $their_is_accepted) || ($match_status === 'matched');
-$is_expired        = ($match_status === 'expired') || ((int) ($active_match['days_remaining'] ?? 7) <= 0 && !$is_mutual);
+$is_mutual         = \Matchmaker\Repository\MatchRepository::responses_are_mutual($my_resp, $their_resp);
+$is_expired        = ($match_status === 'expired') || ($match_status === 'approved' && (int) ($active_match['days_remaining'] ?? 7) <= 0 && !$is_mutual);
+$is_closed         = !$is_mutual && in_array($match_status, ['matched', 'archived'], true);
 ?>
 <!-- STATE 3: RESPONSE STATUS & WAITING STATE (STEP 3) -->
 <div id="step-3" class="view-state <?php echo (($default_step ?? 1) === 3) ? 'active' : ''; ?>">
@@ -62,6 +63,8 @@ $is_expired        = ($match_status === 'expired') || ((int) ($active_match['day
                 esc_html_e('Match Declined by You', 'matchmaker');
             } elseif ($their_is_declined) {
                 esc_html_e('Match Closed', 'matchmaker');
+            } elseif ($is_closed) {
+                esc_html_e('Match Closed', 'matchmaker');
             } elseif ($my_is_accepted && $their_is_pending) {
                 esc_html_e('Match Accepted', 'matchmaker');
             } elseif ($my_is_pending && $their_is_accepted) {
@@ -81,6 +84,8 @@ $is_expired        = ($match_status === 'expired') || ((int) ($active_match['day
                 esc_html_e('You have declined this match recommendation. This profile is now closed.', 'matchmaker');
             } elseif ($their_is_declined) {
                 esc_html_e('The candidate was unable to proceed with this match recommendation at this time.', 'matchmaker');
+            } elseif ($is_closed) {
+                esc_html_e('This match recommendation is closed.', 'matchmaker');
             } elseif ($my_is_accepted && $their_is_pending) {
                 esc_html_e("You've accepted this match. We're now waiting for the candidate to review and respond.", 'matchmaker');
             } elseif ($my_is_pending && $their_is_accepted) {
@@ -142,7 +147,7 @@ $is_expired        = ($match_status === 'expired') || ((int) ($active_match['day
                 <?php
                 if ($is_mutual) {
                     esc_html_e('Ready to Connect!', 'matchmaker');
-                } elseif ($is_expired || $my_is_declined || $their_is_declined) {
+                } elseif ($is_expired || $is_closed || $my_is_declined || $their_is_declined) {
                     esc_html_e('Next Steps', 'matchmaker');
                 } else {
                     esc_html_e("What's Next?", 'matchmaker');
@@ -155,7 +160,7 @@ $is_expired        = ($match_status === 'expired') || ((int) ($active_match['day
                     esc_html_e('You can reach out directly via phone, email, or social media to begin your conversation.', 'matchmaker');
                 } elseif ($is_expired) {
                     esc_html_e('Our matchmakers will prepare new match recommendations for your profile in the upcoming cycle.', 'matchmaker');
-                } elseif ($my_is_declined || $their_is_declined) {
+                } elseif ($is_closed || $my_is_declined || $their_is_declined) {
                     esc_html_e('Our matchmakers will continue curating fresh potential matches for you in your next matching cycle.', 'matchmaker');
                 } elseif ($my_is_pending) {
                     esc_html_e("Review the candidate's profile. If both of you accept, you will instantly unlock each other's approved direct contact details.", 'matchmaker');
@@ -171,13 +176,13 @@ $is_expired        = ($match_status === 'expired') || ((int) ($active_match['day
                 <button type="button" class="btn btn-primary" style="width: 100%;" data-mm-action="navigate-step" data-step="5">
                     <?php esc_html_e('View Contact Details →', 'matchmaker'); ?>
                 </button>
-            <?php elseif ($my_is_pending && !$is_expired && !$their_is_declined) : ?>
+            <?php elseif ($my_is_pending && !$is_expired && !$is_closed && !$their_is_declined) : ?>
                 <button type="button" class="btn btn-primary" style="width: 100%;" data-mm-action="navigate-step" data-step="2">
                     <?php esc_html_e('Review Profile & Respond →', 'matchmaker'); ?>
                 </button>
             <?php endif; ?>
 
-            <button type="button" class="btn <?php echo ($is_mutual || ($my_is_pending && !$is_expired && !$their_is_declined)) ? 'btn-outline-dark' : 'btn-primary'; ?>" style="width: 100%;" data-mm-action="switch-tab" data-tab="profile">
+            <button type="button" class="btn <?php echo ($is_mutual || ($my_is_pending && !$is_expired && !$is_closed && !$their_is_declined)) ? 'btn-outline-dark' : 'btn-primary'; ?>" style="width: 100%;" data-mm-action="switch-tab" data-tab="profile">
                 <?php esc_html_e('Back to Profile Dashboard →', 'matchmaker'); ?>
             </button>
         </div>

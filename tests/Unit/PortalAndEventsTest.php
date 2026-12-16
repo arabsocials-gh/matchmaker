@@ -823,6 +823,111 @@ final class PortalAndEventsTest extends TestCase
         $this->assertStringNotContainsString('View Details', $history_chunk);
     }
 
+    public function test_contact_details_require_both_responses_in_active_and_history_views(): void
+    {
+        global $wpdb;
+        $repo = MatchRepository::instance();
+        $user_id = 1801;
+        $candidate_id = 1802;
+        $GLOBALS['__mm_users'][$candidate_id] = new \FakeWP_User($candidate_id, 'Candidate', 'private@example.com');
+        update_user_meta($candidate_id, 'phone_number', 'private-phone');
+        update_user_meta($candidate_id, 'user_social_links', 'private-social');
+        $wpdb->mock_rows["SELECT * FROM wp_matchmaking_pool WHERE user_id = {$candidate_id}"] = [
+            'user_id' => $candidate_id,
+            'city' => 'Dubai',
+            'country' => 'UAE',
+        ];
+
+        $base_row = [
+            'id' => 1803,
+            'user_one_id' => $user_id,
+            'user_two_id' => $candidate_id,
+            'score' => 5,
+            'contact_revealed' => 1,
+            'approved_at' => current_time('mysql'),
+            'created_at' => current_time('mysql'),
+            'updated_at' => current_time('mysql'),
+        ];
+        $cases = [
+            ['approved', 'accepted', 'pending', false],
+            ['matched', 'rejected', 'pending', false],
+            ['matched', 'accepted', 'rejected', false],
+            ['archived', 'pending', 'rejected', false],
+            ['archived', 'pending', 'pending', false],
+            ['matched', 'accepted', 'accepted', true],
+            ['archived', 'accepted', 'accepted', true],
+        ];
+
+        foreach ($cases as [$status, $first, $second, $allowed]) {
+            $row = $base_row + [
+                'status' => $status,
+                'user_one_response' => $first,
+                'user_two_response' => $second,
+            ];
+            $wpdb->mock_results["(user_one_id = {$user_id} OR user_two_id = {$user_id})\n                   AND (status IN ('approved', 'matched') OR (id = 1803 AND status = 'archived'))"] = [$row];
+            $matches = $repo->find_approved_matches_for_user($user_id, 1803);
+            $this->assertCount(1, $matches);
+            $this->assertEquals($allowed ? 'private@example.com' : '', $matches[0]['email']);
+            $this->assertEquals($allowed ? 'private-phone' : '', $matches[0]['phone_number']);
+            $this->assertEquals($allowed ? 'private-social' : '', $matches[0]['social_links']);
+
+            $user_type = 'monthly';
+            $is_premium = true;
+            $match_history = [];
+            ob_start();
+            include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
+            $html = (string) ob_get_clean();
+            if ($allowed) {
+                $this->assertStringContainsString('private@example.com', $html);
+                $this->assertStringContainsString('private-phone', $html);
+                $this->assertStringContainsString('private-social', $html);
+            } else {
+                $this->assertStringNotContainsString('private@example.com', $html);
+                $this->assertStringNotContainsString('private-phone', $html);
+                $this->assertStringNotContainsString('private-social', $html);
+                $this->assertStringNotContainsString('id="step-5"', $html);
+                $this->assertStringNotContainsString("It's a Mutual Match!", $html);
+            }
+
+            $wpdb->mock_results["(user_one_id = {$user_id} OR user_two_id = {$user_id}) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired')"] = [$row];
+            $history = $repo->find_match_history_for_user($user_id);
+            $this->assertCount(1, $history);
+            $this->assertEquals($allowed, $history[0]['is_mutual']);
+            $this->assertEquals($allowed ? 'private@example.com' : '', $history[0]['user_email']);
+            $this->assertEquals($allowed ? 'private-phone' : '', $history[0]['phone_number']);
+            $this->assertEquals($allowed ? 'private-social' : '', $history[0]['user_social_links']);
+            if (!$allowed) {
+                $this->assertNotEquals('Mutual Match', $history[0]['status_label']);
+            }
+
+            $matches = [];
+            $match_history = $history;
+            ob_start();
+            include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
+            $history_html = (string) ob_get_clean();
+            if ($allowed) {
+                $this->assertStringContainsString('private@example.com', $history_html);
+                $this->assertStringContainsString('private-phone', $history_html);
+            } else {
+                $this->assertStringNotContainsString('private@example.com', $history_html);
+                $this->assertStringNotContainsString('private-phone', $history_html);
+                $this->assertStringNotContainsString('private-social', $history_html);
+            }
+        }
+
+        foreach (['rejected', 'expired'] as $status) {
+            $row = $base_row + [
+                'status' => $status,
+                'user_one_response' => 'rejected',
+                'user_two_response' => 'pending',
+            ];
+            $wpdb->mock_results["(user_one_id = {$user_id} OR user_two_id = {$user_id}) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired')"] = [$row];
+            $history = $repo->find_match_history_for_user($user_id);
+            $this->assertFalse($history[0]['is_mutual']);
+            $this->assertEquals('', $history[0]['user_email']);
+        }
+    }
+
     public function test_find_approved_matches_enriches_all_photos_and_renders_data_mm_photos(): void
     {
         $repo = MatchRepository::instance();
