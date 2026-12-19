@@ -9,7 +9,7 @@
     var lastKnownUnreadCount = -1;
     var toastShownThisSession = false;
     var matchesTabActive = false;
-    var stepHistory = [1];
+    var stepHistory = [0];
 
     window.MM_Portal = {
 
@@ -78,10 +78,9 @@
 
                     // Re-bind or navigate step if matches tab
                     if (tabName === 'matches') {
+                        stepHistory = [0];
                         if (targetStep) {
                             MM_Portal.navigateStep(targetStep);
-                        } else {
-                            stepHistory = [1];
                         }
                     }
                 } else {
@@ -108,12 +107,16 @@
          * Navigate between 5-state match views (#step-1 to #step-5)
          */
         navigateStep: function (stepNumber) {
+            var targets = document.querySelectorAll('.view-state[id="step-' + stepNumber + '"]');
+            if (!targets.length) {
+                alert('This match is no longer available.');
+                return;
+            }
             var views = document.querySelectorAll('.view-state');
             views.forEach(function (v) {
                 v.classList.remove('active');
             });
 
-            var targets = document.querySelectorAll('.view-state[id="step-' + stepNumber + '"], #step-' + stepNumber);
             if (targets.length > 0) {
                 targets.forEach(function (t) {
                     t.classList.add('active');
@@ -170,14 +173,14 @@
                 }
             }
 
-            // Fallback to step 1
-            var defaultTarget = document.getElementById('step-1');
+            // Fallback to the match list
+            var defaultTarget = document.getElementById('step-0');
             if (defaultTarget) {
                 document.querySelectorAll('.view-state').forEach(function (v) {
                     v.classList.remove('active');
                 });
                 defaultTarget.classList.add('active');
-                stepHistory = [1];
+                stepHistory = [0];
             }
         },
 
@@ -298,9 +301,9 @@
             .then(function (resData) {
                 if (resData.success) {
                     MM_Portal.markNotificationsRead();
-                    var nextStep = (resData.data && resData.data.next_step) ? resData.data.next_step : 1;
+                    var nextStep = (resData.data && resData.data.next_step) ? resData.data.next_step : 3;
                     // Always reload the matches tab content via AJAX so the view displays fresh updated data from DB
-                    MM_Portal.reloadTabAJAX('matches', nextStep);
+                    MM_Portal.reloadTabAJAX('matches', responseAction === 'decline' ? null : nextStep, null, responseAction === 'decline' ? null : matchId);
                 } else {
                     if (clickedBtn) {
                         clickedBtn.disabled = false;
@@ -683,6 +686,8 @@
                     }
                 } else if (action === 'goback-step') {
                     MM_Portal.goBackStep();
+                } else if (action === 'matches-list') {
+                    MM_Portal.navigateStep(0);
                 } else if (action === 'switch-tab') {
                     var tab = actionBtn.getAttribute('data-tab');
                     if (tab) {
@@ -739,15 +744,8 @@
                 e.preventDefault();
                 var switchMid = parseInt(matchSwitchBtn.getAttribute('data-match-id'), 10) || 0;
                 if (switchMid > 0) {
-                    if (window.history && window.history.pushState) {
-                        try {
-                            var currentUrl = new URL(window.location.href);
-                            currentUrl.searchParams.set('tab', 'matches');
-                            currentUrl.searchParams.set('match_id', switchMid);
-                            window.history.pushState({}, '', currentUrl.toString());
-                        } catch (err) {}
-                    }
-                    MM_Portal.reloadTabAJAX('matches', null, null, switchMid);
+                    var targetStep = parseInt(matchSwitchBtn.getAttribute('data-step'), 10);
+                    MM_Portal.reloadTabAJAX('matches', targetStep, null, switchMid);
                     var topElem = document.querySelector('.mm-flow-container') || document.querySelector('.mm-portal-tabs-nav');
                     if (topElem) {
                         topElem.scrollIntoView({ behavior: 'smooth', block: 'start' });

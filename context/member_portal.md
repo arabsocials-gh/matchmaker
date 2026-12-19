@@ -22,15 +22,10 @@ This document details the frontend member portal dashboard, 2-tab layout, 5-stat
 
 ---
 
-## 2. 5-State Interactive Match Flow
-When an approved match is available, the Matches tab renders an interactive 5-state workflow:
+## 2. Match List and Interactive Flow
+The Matches tab starts with one list ordered by approval date (creation date if unavailable), newest first, with match ID as a tie-breaker. Each item shows both responses. Open approved matches offer **Details** and **Check Response**; mutual matches, including archived mutual matches, offer **Check Details** and **Contact Info**. Contact details are not shown in list items. Declined, expired, and non-mutual archived matches cannot open a profile.
 
-### State 1: Discovery Card (`step-1-discovery.php`)
-- Displays candidate first name, age, city/country, blur photo preview, and matching score badge.
-- Dynamic match expiration countdown text (e.g. `Expires in X days`).
-- **Dual CTAs**:
-  - `View Match →` (Navigates directly to full profile view in Step 2).
-  - `View Status` (Navigates to decision status in Step 3/4).
+The list replaces the old discovery card as the starting view. Opening an item loads the selected match and its requested screen; the back button returns to the list.
 
 ### State 2: Full Profile Review & Decision (`step-2-profile.php`)
 - Complete candidate details: Background, religious observance, lifestyle, photos, and mutual compatibility highlights.
@@ -40,13 +35,11 @@ When an approved match is available, the Matches tab renders an interactive 5-st
   - If pending: `Decline Match` (secondary button) & `Accept Match →` (primary `#CC723F` button).
   - If already responded: `View Status →`.
 
-### State 3: Waiting for Candidate Response (`step-3-waiting.php`)
-- Rendered when the current user has clicked **Accept**, but the candidate has not responded yet.
-- Shows friendly hourglass animation and reminder that candidate has $N$ days to respond.
+### State 3: Response Status (`step-3-waiting.php`)
+- Shows both responses and the appropriate next step for an open match.
 
 ### State 4: Match Declined (Graceful Close) (`step-4-decline.php`)
-- Rendered if either party clicked **Decline** or the match expired past `mm_match_expiry_days`.
-- Empathetic message reassuring the member that new matches are being prepared.
+- Confirms a decline before submission; after declining, the member returns to the list.
 
 ### State 5: Mutual Match (Contact Revealed) (`step-5-contact.php`)
 - Triggered when **both** parties accept (`user_one_response = 'accepted'` AND `user_two_response = 'accepted'`).

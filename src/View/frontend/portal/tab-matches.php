@@ -18,55 +18,28 @@ if (!defined('ABSPATH')) {
 
 $pmpro_url       = \Matchmaker\Service\ProfileService::instance()->get_membership_checkout_url();
 $expiry_days     = \Matchmaker\Repository\MatchRepository::instance()->get_match_expiry_days();
-$active_match    = !empty($matches) ? $matches[0] : null;
+$requested_mid   = $requested_mid ?? 0;
+$active_match    = !empty($matches[0]) && (int) ($matches[0]['match_id'] ?? 0) === $requested_mid ? $matches[0] : null;
 $active_match_id = !empty($active_match['match_id']) ? (int) $active_match['match_id'] : 0;
 $my_resp         = strtolower((string) ($active_match['my_response'] ?? 'pending'));
 $their_resp      = strtolower((string) ($active_match['their_response'] ?? 'pending'));
 $is_mutual       = \Matchmaker\Repository\MatchRepository::responses_are_mutual($my_resp, $their_resp);
-
 if (!isset($match_history)) {
-    $match_history = \Matchmaker\Repository\MatchRepository::instance()->find_match_history_for_user($user_id, $active_match_id);
+    $match_history = \Matchmaker\Repository\MatchRepository::instance()->find_match_history_for_user($user_id);
 }
 
-$default_step = 1;
-if ($is_mutual) {
-    $default_step = 5;
-} elseif ($my_resp === 'accepted' || in_array($my_resp, ['declined', 'rejected'], true) || in_array(($active_match['status'] ?? ''), ['matched', 'archived'], true)) {
-    $default_step = 3;
+$can_open = false;
+foreach ($match_history as $hist_item) {
+    if ((int) $hist_item['match_id'] === $active_match_id && !empty($hist_item['can_open'])) {
+        $can_open = true;
+        break;
+    }
 }
 
-// Check if user has an approved match waiting for response that is not the currently active match
-$pending_action_match = null;
-if (!empty($matches)) {
-    foreach ($matches as $m) {
-        if (($m['status'] ?? '') === 'approved' && strtolower((string) ($m['my_response'] ?? '')) === 'pending' && (int) $m['match_id'] !== $active_match_id) {
-            $pending_action_match = $m;
-            break;
-        }
-    }
-}
-if (!$pending_action_match && !empty($match_history)) {
-    foreach ($match_history as $h) {
-        if (($h['status'] ?? '') === 'approved' && strtolower((string) ($h['my_response'] ?? '')) === 'pending' && (int) $h['match_id'] !== $active_match_id) {
-            $pending_action_match = $h;
-            break;
-        }
-    }
-}
+$default_step = 0;
 ?>
 <div class="mm-flow-container">
-    <?php if (!empty($pending_action_match)) : ?>
-        <div class="mm-pending-match-banner">
-            <div class="mm-pending-banner-text">
-                <span class="mm-pending-banner-icon">🔔</span>
-                <span><?php echo esc_html(sprintf(__('You have a new approved match awaiting your review: %s', 'matchmaker'), $pending_action_match['name'])); ?></span>
-            </div>
-            <button type="button" class="mm-history-open-btn mm-btn-review" data-match-id="<?php echo (int) $pending_action_match['match_id']; ?>">
-                <?php esc_html_e('Review Match Now →', 'matchmaker'); ?>
-            </button>
-        </div>
-    <?php endif; ?>
-    <?php if (empty($matches)) : ?>
+    <?php if (empty($match_history)) : ?>
         <div class="dashboard-body">
             <?php if (!$is_premium) : ?>
                 <div class="az-card mm-upsell-card" style="margin-bottom:0;">
@@ -92,42 +65,21 @@ if (!$pending_action_match && !empty($match_history)) {
                 </div>
             <?php endif; ?>
         </div>
-    <?php else : ?>
+    <?php endif; ?>
+
+    <?php if ($can_open) : ?>
         <?php
-        // Step 1: Active match discovery card
-        require __DIR__ . '/steps/step-1-discovery.php';
-
-        // Step 2: Full potential match profile review & action dock
         require __DIR__ . '/steps/step-2-profile.php';
-
-        // Step 3: Response status & waiting state
         require __DIR__ . '/steps/step-3-waiting.php';
-
-        // Step 4: Decline confirmation modal/card
         require __DIR__ . '/steps/step-4-decline.php';
-
-        // Step 5: Mutual match celebration & contact reveal
         if ($is_mutual) {
             require __DIR__ . '/steps/step-5-contact.php';
         }
         ?>
-
-        <?php if (!$is_premium) : ?>
-            <div class="dashboard-body" style="margin-top: 24px;">
-                <div class="az-card mm-upsell-card" style="margin-bottom:0;">
-                    <div class="mm-upsell-badge">★ <?php esc_html_e('Upgrade to Monthly Membership', 'matchmaker'); ?></div>
-                    <h2><?php esc_html_e('Enjoy Regular Curated Matches', 'matchmaker'); ?></h2>
-                    <p><?php esc_html_e('You are reviewing a match as a Free member. Upgrade to our Monthly Matchmaking plan to receive guaranteed curated matches every single cycle.', 'matchmaker'); ?></p>
-                    <a href="<?php echo esc_url($pmpro_url); ?>" class="btn btn-primary mm-upsell-btn">
-                        <?php esc_html_e('Get Monthly Membership →', 'matchmaker'); ?>
-                    </a>
-                </div>
-            </div>
-        <?php endif; ?>
     <?php endif; ?>
 
     <?php if (!empty($match_history)) : ?>
-        <div class="mm-matches-history-section">
+        <div id="step-0" class="view-state active mm-matches-history-section">
             <div class="mm-matches-history-card">
                 <div class="mm-history-header">
                     <div class="mm-history-header-title">
@@ -135,9 +87,9 @@ if (!$pending_action_match && !empty($match_history)) {
                             <circle cx="12" cy="12" r="10"></circle>
                             <polyline points="12 6 12 12 16 14"></polyline>
                         </svg>
-                        <h3><?php esc_html_e('Match History', 'matchmaker'); ?></h3>
+                        <h3><?php esc_html_e('Matches', 'matchmaker'); ?></h3>
                     </div>
-                    <span class="mm-history-count"><?php echo esc_html(sprintf(_n('%d Past Match', '%d Past Matches', count($match_history), 'matchmaker'), count($match_history))); ?></span>
+                    <span class="mm-history-count"><?php echo esc_html(sprintf(_n('%d Match', '%d Matches', count($match_history), 'matchmaker'), count($match_history))); ?></span>
                 </div>
                 <div class="mm-history-list">
                     <?php foreach ($match_history as $hist_item) : ?>
@@ -196,50 +148,38 @@ if (!$pending_action_match && !empty($match_history)) {
                                         </span>
                                     </div>
                                 </div>
-                                <?php if (!empty($hist_item['is_mutual']) && (!empty($hist_item['phone_number']) || !empty($hist_item['user_social_links']) || !empty($hist_item['user_email']))) : ?>
-                                    <div class="mm-history-contacts-wrap" style="margin-top:10px; padding:10px 14px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; font-size:13px; color:#166534; display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
-                                        <span style="font-weight:700; color:#15803d; display:inline-flex; align-items:center; gap:4px;">
-                                            🎉 <?php esc_html_e('Contact Revealed:', 'matchmaker'); ?>
-                                        </span>
-                                        <?php if (!empty($hist_item['phone_number'])) : ?>
-                                            <span style="display:inline-flex; align-items:center; gap:4px;">
-                                                📞 <strong><?php echo esc_html($hist_item['phone_number']); ?></strong>
-                                            </span>
-                                        <?php endif; ?>
-                                        <?php if (!empty($hist_item['user_email'])) : ?>
-                                            <span style="display:inline-flex; align-items:center; gap:4px;">
-                                                ✉️ <a href="mailto:<?php echo esc_attr($hist_item['user_email']); ?>" style="color:#15803d; text-decoration:underline; font-weight:600;"><?php echo esc_html($hist_item['user_email']); ?></a>
-                                            </span>
-                                        <?php endif; ?>
-                                        <?php if (!empty($hist_item['user_social_links'])) : ?>
-                                            <span style="display:inline-flex; align-items:center; gap:4px;">
-                                                🔗 <?php echo \Matchmaker\Repository\MatchRepository::instance()->format_social_links_html($hist_item['user_social_links']); ?>
-                                            </span>
-                                        <?php endif; ?>
-                                    </div>
-                                <?php endif; ?>
                             </div>
                             <div class="mm-history-status">
                                 <span class="mm-history-badge <?php echo esc_attr($hist_item['status_class'] ?? 'mm-history-badge-approved'); ?>">
                                     <?php echo esc_html($hist_item['status_label'] ?? __('Approved', 'matchmaker')); ?>
                                 </span>
-                                <?php if (($hist_item['status'] ?? '') === 'approved' && strtolower((string) ($hist_item['my_response'] ?? '')) === 'pending') : ?>
-                                    <button type="button" class="mm-history-open-btn mm-btn-review" data-match-id="<?php echo (int) $hist_item['match_id']; ?>">
-                                        <?php esc_html_e('Review Match →', 'matchmaker'); ?>
-                                    </button>
-                                <?php elseif (($hist_item['status'] ?? '') === 'approved') : ?>
-                                    <button type="button" class="mm-history-open-btn mm-btn-view-status" data-match-id="<?php echo (int) $hist_item['match_id']; ?>">
-                                        <?php esc_html_e('View Status →', 'matchmaker'); ?>
-                                    </button>
-                                <?php elseif (!empty($hist_item['is_mutual'])) : ?>
-                                    <button type="button" class="mm-history-open-btn mm-btn-view-mutual" data-match-id="<?php echo (int) $hist_item['match_id']; ?>">
-                                        <?php esc_html_e('View Match →', 'matchmaker'); ?>
-                                    </button>
+                                <?php if (!empty($hist_item['can_open'])) : ?>
+                                    <div class="mm-history-actions">
+                                        <button type="button" class="mm-history-open-btn mm-btn-review" data-match-id="<?php echo (int) $hist_item['match_id']; ?>" data-step="2">
+                                            <?php echo !empty($hist_item['is_mutual']) ? esc_html__('Check Details', 'matchmaker') : esc_html__('Details', 'matchmaker'); ?>
+                                        </button>
+                                        <button type="button" class="mm-history-open-btn mm-btn-view-status" data-match-id="<?php echo (int) $hist_item['match_id']; ?>" data-step="<?php echo !empty($hist_item['is_mutual']) ? 5 : 3; ?>">
+                                            <?php echo !empty($hist_item['is_mutual']) ? esc_html__('Contact Info', 'matchmaker') : esc_html__('Check Response', 'matchmaker'); ?>
+                                        </button>
+                                    </div>
                                 <?php endif; ?>
+
                             </div>
                         </div>
                     <?php endforeach; ?>
                 </div>
+            </div>
+        </div>
+    <?php endif; ?>
+    <?php if (!empty($match_history) && !$is_premium) : ?>
+        <div class="dashboard-body" style="margin-top: 24px;">
+            <div class="az-card mm-upsell-card" style="margin-bottom:0;">
+                <div class="mm-upsell-badge">★ <?php esc_html_e('Upgrade to Monthly Membership', 'matchmaker'); ?></div>
+                <h2><?php esc_html_e('Enjoy Regular Curated Matches', 'matchmaker'); ?></h2>
+                <p><?php esc_html_e('You are reviewing a match as a Free member. Upgrade to our Monthly Matchmaking plan to receive guaranteed curated matches every single cycle.', 'matchmaker'); ?></p>
+                <a href="<?php echo esc_url($pmpro_url); ?>" class="btn btn-primary mm-upsell-btn">
+                    <?php esc_html_e('Get Monthly Membership →', 'matchmaker'); ?>
+                </a>
             </div>
         </div>
     <?php endif; ?>

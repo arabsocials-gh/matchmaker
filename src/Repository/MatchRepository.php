@@ -1737,8 +1737,21 @@ class MatchRepository
             $status         = (string) ($row['status'] ?? 'approved');
 
             $is_mutual = self::responses_are_mutual($my_response, $their_response);
-            if ($is_mutual) {
+            $raw_date = !empty($row['approved_at']) ? $row['approved_at'] : (!empty($row['created_at']) ? $row['created_at'] : ($row['updated_at'] ?? ''));
+            $is_overdue = $status === 'approved' && !$is_mutual && !empty($raw_date)
+                && strtotime($raw_date . ' +' . $this->get_match_expiry_days() . ' days') <= current_time('timestamp');
+            $can_open = (in_array($status, ['matched', 'archived'], true) && $is_mutual)
+                || ($status === 'approved' && !$is_overdue
+                    && !in_array($my_response, ['rejected', 'decline', 'declined'], true)
+                    && !in_array($their_response, ['rejected', 'decline', 'declined'], true));
+            if ($is_mutual && in_array($status, ['approved', 'matched', 'archived'], true)) {
                 $status = 'matched';
+            } elseif (in_array($status, ['approved', 'matched', 'archived'], true)
+                && (in_array($my_response, ['rejected', 'decline', 'declined'], true)
+                    || in_array($their_response, ['rejected', 'decline', 'declined'], true))) {
+                $status = 'rejected';
+            } elseif ($is_overdue) {
+                $status = 'expired';
             } elseif (in_array($status, ['matched', 'archived'], true)) {
                 $status = in_array($my_response, ['rejected', 'decline', 'declined'], true)
                     || in_array($their_response, ['rejected', 'decline', 'declined'], true) ? 'rejected' : 'closed';
@@ -1757,7 +1770,6 @@ class MatchRepository
             ]);
             $candidate_loc = !empty($candidate_loc_parts) ? implode(', ', $candidate_loc_parts) : '—';
 
-            $raw_date = !empty($row['approved_at']) ? $row['approved_at'] : (!empty($row['created_at']) ? $row['created_at'] : $row['updated_at']);
             $formatted_date = !empty($raw_date) ? (function_exists('date_i18n') ? date_i18n($date_format, strtotime($raw_date)) : date($date_format, strtotime($raw_date))) : '—';
 
             // Status label & badge class
@@ -1829,6 +1841,7 @@ class MatchRepository
                 'status_label'         => $status_label,
                 'status_class'         => $status_class,
                 'is_mutual'            => $is_mutual,
+                'can_open'             => $can_open,
                 'phone_number'         => $is_mutual ? (string) get_user_meta($other_id, 'phone_number', true) : '',
                 'user_social_links'    => $is_mutual ? (string) get_user_meta($other_id, 'user_social_links', true) : '',
                 'user_email'           => $is_mutual ? (string) ($other_user ? $other_user->user_email : '') : '',

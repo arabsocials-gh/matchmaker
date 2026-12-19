@@ -191,8 +191,7 @@ class PortalController
         $stats         = $repo->get_match_stats($user_id);
         $requested_mid = isset($_GET['match_id']) ? (int) $_GET['match_id'] : (isset($_POST['match_id']) ? (int) $_POST['match_id'] : 0);
         $matches       = $repo->find_approved_matches_for_user($user_id, $requested_mid);
-        $active_mid    = !empty($matches[0]['match_id']) ? (int) $matches[0]['match_id'] : 0;
-        $match_history = $repo->find_match_history_for_user($user_id, $active_mid);
+        $match_history = $repo->find_match_history_for_user($user_id);
         $unread_count  = \Matchmaker\Service\NotificationService::instance()->get_user_unread_count($user_id);
         $photos        = $repo->get_user_photos($user_id);
         $dashboard_url = \Matchmaker\Service\ProfileService::instance()->get_dashboard_url();
@@ -339,8 +338,7 @@ class PortalController
         $repo = \Matchmaker\Repository\MatchRepository::instance();
         $requested_mid = $requested_match_id > 0 ? $requested_match_id : (isset($_REQUEST['match_id']) ? (int) $_REQUEST['match_id'] : 0);
         $matches = $repo->find_approved_matches_for_user($user_id, $requested_mid);
-        $active_mid = !empty($matches[0]['match_id']) ? (int) $matches[0]['match_id'] : 0;
-        $match_history = $repo->find_match_history_for_user($user_id, $active_mid);
+        $match_history = $repo->find_match_history_for_user($user_id);
         $has_one_on_one = $repo->has_one_on_one($user_id);
         $is_premium = in_array($user_type, ['monthly'], true);
         
