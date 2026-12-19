@@ -6,6 +6,12 @@ This document maintains a chronological, step-by-step history of all features, a
 
 ## Chronological Task & Feature Log
 
+### Task 168: Unify Member Match Navigation
+- **Objective**: Show all member matches in a newest-first list with both responses and direct profile, response, and mutual-contact actions.
+- **Implemented**: Updated `PortalController.php`, `MatchRepository.php`, and the member portal views, CSS, and JavaScript to load the selected match, retain its ID after acceptance, and return to the list after decline. Declined, expired, and non-mutual archived profiles remain closed; contact screens require both responses to be accepted.
+- **Documentation and tests**: Updated `context/member_portal.md`, `context/match_views_guide.md`, `tests/Unit/PortalAndEventsTest.php`, and `tests/Unit/SettingsAndPlanMappingTest.php`.
+- **Verification**: Full automated suite passed (315/315), modified PHP files passed syntax checks, JavaScript syntax and direct-action navigation were checked. Live WordPress and production records were not tested.
+
 ### Task 167: Require Mutual Acceptance for Contact Details
 - **Objective**: Prevent contact disclosure and mutual-match labels unless both members have accepted; review payment-method change handling.
 - **Implemented**: Updated `src/Repository/MatchRepository.php` and member portal match views to gate contact data and the contact screen on both responses, including inconsistent archived or matched records. Updated `context/member_portal.md` and added active/history regression cases in `tests/Unit/PortalAndEventsTest.php`.

@@ -955,7 +955,7 @@ final class SettingsAndPlanMappingTest extends TestCase
         $this->assertGreaterThanOrEqual(time() - (5 * 86400), (int) get_user_meta($user_id, 'mm_subscription_cycle_start', true));
     }
 
-    public function test_archived_mutual_match_renders_contact_information_in_portal_history(): void
+    public function test_archived_mutual_match_offers_contact_screen_without_inline_details(): void
     {
         global $wpdb;
         $repo = \Matchmaker\Repository\MatchRepository::instance();
@@ -1003,10 +1003,11 @@ final class SettingsAndPlanMappingTest extends TestCase
         include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
         $html = (string) ob_get_clean();
 
-        $this->assertStringContainsString('mm-history-contacts-wrap', $html);
-        $this->assertStringContainsString('Contact Revealed:', $html);
-        $this->assertStringContainsString('+962 7 9123 4567', $html);
-        $this->assertStringContainsString('@candidate_jo', $html);
+        $this->assertStringContainsString('data-match-id="101" data-step="2"', $html);
+        $this->assertStringContainsString('data-match-id="101" data-step="5"', $html);
+        $this->assertStringContainsString('Contact Info', $html);
+        $this->assertStringNotContainsString('+962 7 9123 4567', $html);
+        $this->assertStringNotContainsString('@candidate_jo', $html);
     }
 }
 

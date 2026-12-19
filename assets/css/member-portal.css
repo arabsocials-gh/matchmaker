@@ -2413,6 +2413,12 @@ body.mm-lightbox-open .entry-content {
     flex-shrink: 0;
 }
 
+.mm-history-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
 .mm-history-badge {
     display: inline-block;
     font-size: 12px;

@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) {
 <!-- STATE 2: FULL PROFILE REVIEW (STEP 2) -->
 <div id="step-2" class="view-state">
     <div style="padding: 24px 48px 0;">
-        <button type="button" class="mm-back-btn" data-mm-action="goback-step" style="display: inline-flex; align-items: center; gap: 6px; background: none; border: none; font-size: 14px; font-weight: 600; color: #CC723F; cursor: pointer; padding: 0;">
+        <button type="button" class="mm-back-btn" data-mm-action="matches-list" style="display: inline-flex; align-items: center; gap: 6px; background: none; border: none; font-size: 14px; font-weight: 600; color: #CC723F; cursor: pointer; padding: 0;">
             ← <?php esc_html_e('Back to Matches', 'matchmaker'); ?>
         </button>
     </div>

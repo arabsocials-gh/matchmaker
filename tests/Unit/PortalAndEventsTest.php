@@ -794,8 +794,7 @@ final class PortalAndEventsTest extends TestCase
         // 1. History container & header
         $this->assertStringContainsString('mm-matches-history-section', $html);
         $this->assertStringContainsString('mm-matches-history-card', $html);
-        $this->assertStringContainsString('Match History', $html);
-        $this->assertStringContainsString('2 Past Matches', $html);
+        $this->assertStringContainsString('2 Matches', $html);
 
         // 2. Candidate items
         $this->assertStringContainsString('Fatima Past', $html);
@@ -821,6 +820,12 @@ final class PortalAndEventsTest extends TestCase
         $this->assertStringNotContainsString('% Match', $history_chunk);
         $this->assertStringNotContainsString('mm-action="view-match"', $history_chunk);
         $this->assertStringNotContainsString('View Details', $history_chunk);
+
+        $is_premium = false;
+        ob_start();
+        include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
+        $free_html = (string) ob_get_clean();
+        $this->assertEquals(1, substr_count($free_html, 'mm-upsell-card'));
     }
 
     public function test_contact_details_require_both_responses_in_active_and_history_views(): void
@@ -871,9 +876,12 @@ final class PortalAndEventsTest extends TestCase
             $this->assertEquals($allowed ? 'private-phone' : '', $matches[0]['phone_number']);
             $this->assertEquals($allowed ? 'private-social' : '', $matches[0]['social_links']);
 
+            $wpdb->mock_results["(user_one_id = {$user_id} OR user_two_id = {$user_id}) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired')"] = [$row];
+            $history = $repo->find_match_history_for_user($user_id);
             $user_type = 'monthly';
             $is_premium = true;
-            $match_history = [];
+            $requested_mid = 1803;
+            $match_history = $history;
             ob_start();
             include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
             $html = (string) ob_get_clean();
@@ -889,8 +897,6 @@ final class PortalAndEventsTest extends TestCase
                 $this->assertStringNotContainsString("It's a Mutual Match!", $html);
             }
 
-            $wpdb->mock_results["(user_one_id = {$user_id} OR user_two_id = {$user_id}) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired')"] = [$row];
-            $history = $repo->find_match_history_for_user($user_id);
             $this->assertCount(1, $history);
             $this->assertEquals($allowed, $history[0]['is_mutual']);
             $this->assertEquals($allowed ? 'private@example.com' : '', $history[0]['user_email']);
@@ -905,14 +911,9 @@ final class PortalAndEventsTest extends TestCase
             ob_start();
             include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
             $history_html = (string) ob_get_clean();
-            if ($allowed) {
-                $this->assertStringContainsString('private@example.com', $history_html);
-                $this->assertStringContainsString('private-phone', $history_html);
-            } else {
-                $this->assertStringNotContainsString('private@example.com', $history_html);
-                $this->assertStringNotContainsString('private-phone', $history_html);
-                $this->assertStringNotContainsString('private-social', $history_html);
-            }
+            $this->assertStringNotContainsString('private@example.com', $history_html);
+            $this->assertStringNotContainsString('private-phone', $history_html);
+            $this->assertStringNotContainsString('private-social', $history_html);
         }
 
         foreach (['rejected', 'expired'] as $status) {
@@ -925,7 +926,27 @@ final class PortalAndEventsTest extends TestCase
             $history = $repo->find_match_history_for_user($user_id);
             $this->assertFalse($history[0]['is_mutual']);
             $this->assertEquals('', $history[0]['user_email']);
+            $this->assertFalse($history[0]['can_open']);
+            $matches = [['match_id' => 1803, 'status' => $status]];
+            $match_history = $history;
+            $requested_mid = 1803;
+            ob_start();
+            include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
+            $closed_html = (string) ob_get_clean();
+            $this->assertStringNotContainsString('id="step-2"', $closed_html);
+            $this->assertStringNotContainsString('data-step="2"', $closed_html);
+            $this->assertStringNotContainsString('data-step="5"', $closed_html);
         }
+
+        $row = $base_row;
+        $row['approved_at'] = '2000-01-01 00:00:00';
+        $row['status'] = 'approved';
+        $row['user_one_response'] = 'pending';
+        $row['user_two_response'] = 'pending';
+        $wpdb->mock_results["(user_one_id = {$user_id} OR user_two_id = {$user_id}) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired')"] = [$row];
+        $history = $repo->find_match_history_for_user($user_id);
+        $this->assertEquals('expired', $history[0]['status']);
+        $this->assertFalse($history[0]['can_open']);
     }
 
     public function test_find_approved_matches_enriches_all_photos_and_renders_data_mm_photos(): void
@@ -1059,9 +1080,9 @@ final class PortalAndEventsTest extends TestCase
             'contact_revealed' => 1,
             'user_one_response' => 'accepted',
             'user_two_response' => 'accepted',
-            'created_at' => '2026-11-10 10:00:00',
-            'approved_at' => '2026-11-10 11:00:00',
-            'updated_at' => '2026-11-12 12:00:00',
+            'created_at' => current_time('mysql'),
+            'approved_at' => current_time('mysql'),
+            'updated_at' => current_time('mysql'),
         ];
 
         $approved_match = [
@@ -1073,9 +1094,9 @@ final class PortalAndEventsTest extends TestCase
             'contact_revealed' => 0,
             'user_one_response' => 'pending',
             'user_two_response' => 'accepted',
-            'created_at' => '2026-11-05 08:00:00',
-            'approved_at' => '2026-11-19 14:00:00',
-            'updated_at' => '2026-11-19 14:00:00',
+            'created_at' => date('Y-m-d H:i:s', current_time('timestamp') - DAY_IN_SECONDS),
+            'approved_at' => date('Y-m-d H:i:s', current_time('timestamp') - DAY_IN_SECONDS),
+            'updated_at' => date('Y-m-d H:i:s', current_time('timestamp') - DAY_IN_SECONDS),
         ];
 
         // Store both matches in global __mm_matches
@@ -1108,11 +1129,9 @@ final class PortalAndEventsTest extends TestCase
         ];
 
         // 3. Match history queries
-        $wpdb->mock_results["(user_one_id = {$user_id} OR user_two_id = {$user_id}) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired') AND id != 701"] = [
-            $approved_match,
-        ];
-        $wpdb->mock_results["(user_one_id = {$user_id} OR user_two_id = {$user_id}) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired') AND id != 702"] = [
+        $wpdb->mock_results["(user_one_id = {$user_id} OR user_two_id = {$user_id}) AND status IN ('approved', 'matched', 'archived', 'rejected', 'expired')"] = [
             $mutual_match,
+            $approved_match,
         ];
 
         $matches = $repo->find_approved_matches_for_user($user_id);
@@ -1131,32 +1150,40 @@ final class PortalAndEventsTest extends TestCase
         // 3. Render tab-matches.php when 701 is active (viewing mutual match)
         $user_type = 'monthly';
         $is_premium = true;
-        $active_mid = 701;
-        $match_history = $repo->find_match_history_for_user($user_id, $active_mid);
+        $requested_mid = 701;
+        $match_history = $repo->find_match_history_for_user($user_id);
         $matches = $requested_matches;
 
         ob_start();
         include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
         $html_viewing_mutual = (string) ob_get_clean();
 
-        // Must display pending match alert banner with CTA to review match 702
-        $this->assertStringContainsString('mm-pending-match-banner', $html_viewing_mutual);
-        $this->assertStringContainsString('Review Match Now →', $html_viewing_mutual);
-        $this->assertStringContainsString('data-match-id="702"', $html_viewing_mutual);
+        $this->assertStringContainsString('id="step-5"', $html_viewing_mutual);
+        $this->assertStringContainsString('data-match-id="702" data-step="2"', $html_viewing_mutual);
+        $this->assertStringContainsString('data-match-id="702" data-step="3"', $html_viewing_mutual);
+        $this->assertStringContainsString('data-match-id="701" data-step="5"', $html_viewing_mutual);
+        $this->assertTrue(strpos($html_viewing_mutual, 'data-match-id="701" data-step="2"') < strpos($html_viewing_mutual, 'data-match-id="702" data-step="2"'));
 
         // 4. Render tab-matches.php when 702 is active (viewing new approved match)
-        $active_mid = 702;
-        $match_history = $repo->find_match_history_for_user($user_id, $active_mid);
+        $requested_mid = 702;
         $matches = $repo->find_approved_matches_for_user($user_id);
 
         ob_start();
         include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
         $html_viewing_approved = (string) ob_get_clean();
 
-        // In history, mutual match 701 must have "View Match →" CTA button with data-match-id="701"
-        $this->assertStringContainsString('mm-btn-view-mutual', $html_viewing_approved);
-        $this->assertStringContainsString('View Match →', $html_viewing_approved);
-        $this->assertStringContainsString('data-match-id="701"', $html_viewing_approved);
+        $this->assertStringContainsString('id="step-2"', $html_viewing_approved);
+        $this->assertStringNotContainsString('id="step-5"', $html_viewing_approved);
+        $this->assertStringContainsString('data-match-id="701" data-step="5"', $html_viewing_approved);
+
+        $requested_mid = 999;
+        ob_start();
+        include dirname(dirname(__DIR__)) . '/src/View/frontend/portal/tab-matches.php';
+        $unavailable_html = (string) ob_get_clean();
+        $this->assertStringNotContainsString('id="step-2"', $unavailable_html);
+        $this->assertStringNotContainsString('id="step-5"', $unavailable_html);
+        $this->assertStringContainsString('id="step-0"', $unavailable_html);
+        $this->assertStringContainsString('ORDER BY COALESCE(approved_at, created_at) DESC, id DESC', implode("\n", $wpdb->queries));
     }
 
     public function test_step_5_renders_heart_icon_celebration(): void
